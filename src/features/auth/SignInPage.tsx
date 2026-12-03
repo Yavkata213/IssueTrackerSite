@@ -12,7 +12,7 @@ import { paths } from '../../app/paths';
 import { isValidEmail } from '../../utils/accounts';
 import { LIMITS } from '../../utils/limits';
 import { safeInternalPath } from '../../utils/redirect';
-import { AuthLayout, DevLink } from '../../components/common';
+import { AuthLayout } from '../../components/common';
 import { PasswordField } from './PasswordField';
 
 interface SignInState {
@@ -31,7 +31,7 @@ export function SignInPage() {
   const [busy, setBusy] = useState(false);
   // The password was right but the email address was never confirmed: offer a new message.
   const [unconfirmed, setUnconfirmed] = useState(false);
-  const [resent, setResent] = useState<{ devLink: string | null } | null>(null);
+  const [resent, setResent] = useState(false);
 
   if (status === 'signedIn') return <Navigate to={safeInternalPath(state?.from)} replace />;
 
@@ -45,7 +45,7 @@ export function SignInPage() {
     setBusy(true);
     setError(null);
     setUnconfirmed(false);
-    setResent(null);
+    setResent(false);
     signIn(email, password).catch((failure: unknown) => {
       setUnconfirmed(failure instanceof ApiError && failure.field === 'emailNotVerified');
       setError(getErrorMessage(failure));
@@ -56,7 +56,7 @@ export function SignInPage() {
 
   const sendAgain = () => {
     resendVerificationEmail(email)
-      .then(setResent)
+      .then(() => setResent(true))
       .catch((failure: unknown) => setError(getErrorMessage(failure)));
   };
 
@@ -86,10 +86,7 @@ export function SignInPage() {
           </Button>
         )}
         {resent && (
-          <Alert severity="success">
-            If this account still needs confirming, a new message is on its way.
-            <DevLink link={resent.devLink} label="open the confirmation link" />
-          </Alert>
+          <Alert severity="success">If this account still needs confirming, a new message is on its way.</Alert>
         )}
         <TextField
           label="Email"

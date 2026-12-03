@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { getCurrentUser, hasSession, signIn as apiSignIn, signOut as apiSignOut } from '../api';
+import { onSessionEnded, restoreSession, signIn as apiSignIn, signOut as apiSignOut } from '../api';
 import type { User } from '../types';
 import { AuthContext } from './authContext';
 import type { AuthContextValue } from './authContext';
@@ -9,20 +9,18 @@ type AuthState = Pick<AuthContextValue, 'status' | 'user'>;
 
 /**
  * Knows who is signed in. The access token lives only in memory (in `src/api`), never in
- * `localStorage` or `sessionStorage`. With the real backend a reload asks the refresh cookie for a
- * new token; the mock has no cookie, so a reload signs out.
+ * `localStorage` or `sessionStorage`. After a reload the refresh cookie restores the session of a
+ * backend account; a demo account of the mock is signed out.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AuthState>(() =>
-    hasSession() ? { status: 'loading', user: null } : { status: 'signedOut', user: null },
-  );
+  const [state, setState] = useState<AuthState>({ status: 'loading', user: null });
 
   useEffect(() => {
     if (state.status !== 'loading') return;
     let cancelled = false;
-    getCurrentUser()
+    restoreSession()
       .then((user) => {
-        if (!cancelled) setState({ status: 'signedIn', user });
+        if (!cancelled) setState(user ? { status: 'signedIn', user } : { status: 'signedOut', user: null });
       })
       .catch(() => {
         if (!cancelled) setState({ status: 'signedOut', user: null });
@@ -31,6 +29,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [state.status]);
+
+  useEffect(() => onSessionEnded(() => setState({ status: 'signedOut', user: null })), []);
 
   const signIn = useCallback(async (email: string, password: string) => {
     const user = await apiSignIn(email, password);

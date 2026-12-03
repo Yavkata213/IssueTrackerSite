@@ -12,7 +12,7 @@ import type {
 } from '../types';
 import { isHexColor } from '../utils/colors';
 import { LIMITS } from '../utils/limits';
-import { PERMISSION } from '../utils/permissions';
+import { PERMISSION, withImplied } from '../utils/permissions';
 import { isSectionIconName } from '../utils/sectionIcons';
 import { ApiError } from './errors';
 import {
@@ -54,8 +54,9 @@ function toCategoryDetail(category: Category): CategoryDetail {
   return { ...category, issueCount };
 }
 
-function sectionRolesOf(workspaceId: string): Role[] {
-  return roles.filter((r) => r.workspaceId === workspaceId && r.scope === 'SECTION');
+/** The roles of one section: every section has its own. */
+function sectionRolesOf(workspaceId: string, sectionId: string): Role[] {
+  return roles.filter((r) => r.workspaceId === workspaceId && r.scope === 'SECTION' && r.sectionId === sectionId);
 }
 
 /**
@@ -74,7 +75,7 @@ export async function getSectionSettings(
   return clone({
     section,
     permissions: permissionsOf(section.id),
-    roles: sectionRolesOf(workspaceId).map((r) => toRoleDetail(r, section.id)),
+    roles: sectionRolesOf(workspaceId, section.id).map((r) => toRoleDetail(r, section.id)),
     permissionCatalog,
     categories: categories.filter((c) => c.sectionId === section.id).map(toCategoryDetail),
   });
@@ -151,18 +152,19 @@ export async function createRole(
 ): Promise<RoleDetail> {
   requireSection(workspaceId, sectionId);
   requirePermission(sectionId, PERMISSION.membersManage);
-  const values = readRoleInput(workspaceId, 'SECTION', permissionCatalog, null, input);
+  const values = readRoleInput(workspaceId, 'SECTION', permissionCatalog, null, input, sectionId);
 
   const role: Role = {
     id: crypto.randomUUID(),
     workspaceId,
     scope: 'SECTION',
+    sectionId,
     name: values.name,
     description: values.description,
     isSystem: false,
   };
   roles.push(role);
-  rolePermissionKeys[role.id] = values.permissionKeys;
+  rolePermissionKeys[role.id] = withImplied(values.permissionKeys);
   recordAudit({ log: 'WORKSPACE', workspaceId, sectionId, action: 'role.created', targetType: 'ROLE', targetId: role.id });
   return clone(toRoleDetail(role, sectionId));
 }
@@ -180,13 +182,13 @@ export async function updateRole(
 ): Promise<RoleDetail> {
   requireSection(workspaceId, sectionId);
   requirePermission(sectionId, PERMISSION.membersManage);
-  const role = sectionRolesOf(workspaceId).find((r) => r.id === roleId);
+  const role = sectionRolesOf(workspaceId, sectionId).find((r) => r.id === roleId);
   if (!role) throw new ApiError('NOT_FOUND', 'Role not found.');
-  const values = readRoleInput(workspaceId, 'SECTION', permissionCatalog, roleId, input);
+  const values = readRoleInput(workspaceId, 'SECTION', permissionCatalog, roleId, input, sectionId);
 
   role.name = values.name;
   role.description = values.description;
-  rolePermissionKeys[role.id] = values.permissionKeys;
+  rolePermissionKeys[role.id] = withImplied(values.permissionKeys);
   recordAudit({ log: 'WORKSPACE', workspaceId, sectionId, action: 'role.updated', targetType: 'ROLE', targetId: role.id });
   return clone(toRoleDetail(role, sectionId));
 }
@@ -198,7 +200,9 @@ export async function updateRole(
 export async function deleteRole(workspaceId: string, sectionId: string, roleId: string): Promise<void> {
   requireSection(workspaceId, sectionId);
   requirePermission(sectionId, PERMISSION.membersManage);
-  const index = roles.findIndex((r) => r.id === roleId && r.workspaceId === workspaceId && r.scope === 'SECTION');
+  const index = roles.findIndex(
+    (r) => r.id === roleId && r.workspaceId === workspaceId && r.scope === 'SECTION' && r.sectionId === sectionId,
+  );
   const role = roles[index];
   if (!role) throw new ApiError('NOT_FOUND', 'Role not found.');
   if (role.isSystem) throw new ApiError('VALIDATION', 'Built-in roles cannot be deleted.');

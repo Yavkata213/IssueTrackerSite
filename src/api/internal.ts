@@ -3,6 +3,7 @@
 
 import type { Permission, RoleScope, Section, Workspace } from '../types';
 import { LIMITS } from '../utils/limits';
+import { PERMISSION } from '../utils/permissions';
 import type { PermissionKey } from '../utils/permissions';
 import { ApiError } from './errors';
 import { currentUserId } from './session';
@@ -24,20 +25,32 @@ export function clone<T>(value: T): T {
   return structuredClone(value);
 }
 
-/** The section, only if it belongs to the workspace. Never returns another workspace's data. */
+/**
+ * The section, only if it belongs to the workspace and the current user can see it: a section they
+ * cannot see is reported as not found. Never returns another workspace's data.
+ */
 export function requireSection(workspaceId: string, sectionId: string): Section {
   const section = sections.find((s) => s.id === sectionId && s.workspaceId === workspaceId);
-  if (!section) throw new ApiError('NOT_FOUND', 'Section not found.');
+  if (!section || !canViewSection(section)) throw new ApiError('NOT_FOUND', 'Section not found.');
   return section;
 }
 
-/** Finds a section by its current key, or by an old key (section_key_history). */
+/** Finds a section the current user can see by its current key, or by an old key (section_key_history). */
 export function findSectionByKey(workspaceId: string, key: string): Section | undefined {
   const wanted = key.toUpperCase();
-  const current = sections.find((s) => s.workspaceId === workspaceId && s.key === wanted);
-  if (current) return current;
   const old = sectionKeyHistory.find((h) => h.workspaceId === workspaceId && h.oldKey === wanted);
-  return old ? sections.find((s) => s.id === old.sectionId && s.workspaceId === workspaceId) : undefined;
+  const found =
+    sections.find((s) => s.workspaceId === workspaceId && s.key === wanted) ??
+    (old ? sections.find((s) => s.id === old.sectionId && s.workspaceId === workspaceId) : undefined);
+  return found && canViewSection(found) ? found : undefined;
+}
+
+/**
+ * Whether the current user sees the section: they hold `workspace.sections.view`, or they are a member
+ * whose section role has `section.view`.
+ */
+export function canViewSection(section: Section): boolean {
+  return permissionsOf(section.id).includes(PERMISSION.sectionView);
 }
 
 /** The workspace, only if the current user is an active member of it. */
@@ -75,16 +88,43 @@ function currentMembership(sectionId: string) {
   return sectionMembers.find((m) => m.sectionId === sectionId && m.userId === currentUserId());
 }
 
-/** Name of the current user's role in the section. */
+/** Name of the current user's role in the section: their own, or the section's default role. */
 export function roleNameOf(sectionId: string): string {
   const membership = currentMembership(sectionId);
-  return roles.find((r) => r.id === membership?.roleId)?.name ?? DEFAULT_ROLE;
+  const defaultRoleId = sections.find((s) => s.id === sectionId)?.defaultRoleId;
+  return roles.find((r) => r.id === (membership?.roleId ?? defaultRoleId))?.name ?? DEFAULT_ROLE;
 }
 
-/** Permission keys the current user has in the section. */
+/** What `workspace.sections.edit` allows in every section: configuring it, not working on issues. */
+const SECTION_CONFIGURATION: PermissionKey[] = [
+  PERMISSION.sectionSettingsEdit,
+  PERMISSION.categoriesManage,
+  PERMISSION.statusesManage,
+  PERMISSION.membersManage,
+];
+
+/**
+ * Permission keys the current user has in the section; empty when they cannot see it.
+ * - They see it with `workspace.sections.view` (workspace role) or with a section role that has `section.view`.
+ * - A section role gives its own permissions. Without one, they have those of the section's default role.
+ * - `workspace.sections.edit` adds the configuration permissions, so a section nobody has a role in yet
+ *   can still be set up.
+ */
 export function permissionsOf(sectionId: string): string[] {
+  const section = sections.find((s) => s.id === sectionId);
+  if (!section) return [];
+
+  const workspacePermissions = workspacePermissionsOf(section.workspaceId);
   const membership = currentMembership(sectionId);
-  return membership ? [...(rolePermissionKeys[membership.roleId] ?? [])] : [];
+  const ownRole = membership ? (rolePermissionKeys[membership.roleId] ?? []) : [];
+
+  const sees =
+    workspacePermissions.includes(PERMISSION.workspaceSectionsView) || ownRole.includes(PERMISSION.sectionView);
+  if (!sees) return [];
+
+  const granted = membership ? ownRole : (rolePermissionKeys[section.defaultRoleId ?? ''] ?? []);
+  const configuration = workspacePermissions.includes(PERMISSION.workspaceSectionsEdit) ? SECTION_CONFIGURATION : [];
+  return [...new Set<string>([PERMISSION.sectionView, ...granted, ...configuration])];
 }
 
 export function requirePermission(sectionId: string, key: PermissionKey): void {
@@ -124,11 +164,18 @@ export function readRoleInput(
   catalog: Permission[],
   roleId: string | null,
   input: RoleInput,
+  /** The section of a SECTION role: its name only has to be unique among the roles of that section. */
+  sectionId: string | null = null,
 ): { name: string; description: string | null; permissionKeys: string[] } {
   const name = cleanText(input.name, 'Role name', LIMITS.roleName, true, 'name');
   const description = cleanText(input.description, 'Description', LIMITS.roleDescription, false);
   const taken = roles.some(
-    (r) => r.workspaceId === workspaceId && r.scope === scope && r.id !== roleId && r.name.toLowerCase() === name.toLowerCase(),
+    (r) =>
+      r.workspaceId === workspaceId &&
+      r.scope === scope &&
+      r.sectionId === sectionId &&
+      r.id !== roleId &&
+      r.name.toLowerCase() === name.toLowerCase(),
   );
   if (taken) throw new ApiError('VALIDATION', 'A role with this name already exists.', 'name');
 

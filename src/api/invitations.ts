@@ -6,7 +6,7 @@ import type { InvitationInfo, InvitationPreview, InvitationSent, MyInvitation, U
 import { checkPassword, isValidEmail, normalizeEmail } from '../utils/accounts';
 import { LIMITS } from '../utils/limits';
 import { PERMISSION } from '../utils/permissions';
-import { isEmailVerified, storePassword } from './auth';
+import { storePassword } from './auth';
 import { ApiError } from './errors';
 import { cleanText, clone, recordAudit, requireWorkspace, requireWorkspacePermission } from './internal';
 import { invitationRecords } from './mockAuthData';
@@ -160,8 +160,7 @@ export async function getInvitationPreview(token: string): Promise<InvitationPre
     workspaceLogoUrl: workspace.logoUrl,
     invitedByName: users.find((u) => u.id === record.invitedBy)?.displayName ?? null,
     roleName: roles.find((r) => r.id === record.roleId)?.name ?? '',
-    // An account whose email was never confirmed does not count: the link itself proves the email.
-    accountExists: users.some((u) => normalizeEmail(u.email) === record.email && isEmailVerified(u.id)),
+    accountExists: users.some((u) => normalizeEmail(u.email) === record.email),
   });
 }
 
@@ -195,20 +194,16 @@ export interface AcceptInvitationInput {
 export async function acceptInvitation(token: string, input: AcceptInvitationInput): Promise<User> {
   const record = await findUsableInvitation(token);
   if (!record) throw new ApiError('NOT_FOUND', NO_LONGER_VALID);
-  const existing = users.find((u) => normalizeEmail(u.email) === record.email);
-  if (existing && isEmailVerified(existing.id)) {
+  if (users.some((u) => normalizeEmail(u.email) === record.email)) {
     throw new ApiError('VALIDATION', 'This email already has an account. Sign in to accept the invitation.');
   }
   const displayName = cleanText(input.displayName, 'Name', LIMITS.userName, true, 'displayName');
   const problem = checkPassword(input.password, { email: record.email, name: displayName });
   if (problem) throw new ApiError('VALIDATION', problem, 'password');
 
-  // An unconfirmed account for this address (someone signed up with it) is taken over: the owner of
-  // the mailbox is the one who opened this link.
-  const user: User = existing ?? { id: crypto.randomUUID(), email: record.email, displayName, avatarUrl: null };
-  if (existing) existing.displayName = displayName;
-  else users.push(user);
-  await storePassword(user.id, input.password, true);
+  const user: User = { id: crypto.randomUUID(), email: record.email, displayName, avatarUrl: null };
+  users.push(user);
+  await storePassword(user.id, input.password);
   // The new account is the actor of what follows (the audit entry), so it is signed in first.
   setSessionUser(user.id);
   join(record, user.id);

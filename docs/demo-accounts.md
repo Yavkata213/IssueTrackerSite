@@ -1,8 +1,23 @@
-# Demo accounts (mock backend only)
+# Demo accounts and real accounts
 
-The frontend runs against an in-memory mock backend (`src/api`). Everything below exists only
-there and is reset by a page reload. The session is also kept in memory, so **a reload signs you
-out**. None of this belongs in production.
+There are two kinds of accounts:
+
+- **Demo accounts** (below) exist only in the in-memory mock (`src/api`), so the board and the other
+  pages can be tried. They are reset by a page reload, which also signs them out.
+- **Real accounts** are created with *Sign up* and saved in the backend's database. A reload keeps them
+  signed in. They have no workspace yet.
+
+## Real accounts
+
+1. Start the backend (in `../IssueTracker`): `.\mvnw.cmd spring-boot:run`
+2. Start the frontend: `npm run dev`
+3. Open `/sign-up` and create an account with an email that is not a demo account.
+4. No email is sent in development: it is written to `../IssueTracker/mail-outbox`. Open the newest
+   file and paste its link into the browser.
+5. Confirm with your password, then sign in.
+
+*Forgot password* works the same way, for real accounts only. Without the backend running, the demo
+accounts still work.
 
 ## Password
 
@@ -30,15 +45,10 @@ only). Their emails follow `first.last.N@acme.example` / `@globex.example`.
   (a second one is `/invitations/demo-invite-ivan-stoyanov-1c9e`).
 - **Invitation for an existing account:** as Maria, *Add user* with `andrey.ivanov.0@globex.example`.
   The mock shows the link in a dialog (development only). Open it signed out, sign in, and join.
-- **Sign up** (`/sign-up`): the account cannot sign in until its email is confirmed. The mock has no mailbox: the confirmation page shows a development-only link, followed inside the app (never open mock links in a new tab: a reload erases the mock data).
-- **No workspace yet:** a signed-in account without a workspace sees its invitations and can create a workspace (it gets the default roles and a first section, General).
-- **Forgot password:** `/forgot-password`. The mock shows the reset link on the confirmation page
-  (development only).
 - **Lock-out:** five wrong passwords for one email lock it for 15 minutes.
 
-## What production does differently
+## What the mock does differently
 
-- Passwords are hashed with bcrypt or argon2; the mock uses a salted SHA-256 stand-in.
-- Invitation and reset links are **emailed**; the API never returns them (the mock's `devLink` exists only so you can click through).
-- The access token (JWT) stays in memory; the refresh token is an httpOnly cookie set by the backend, so a reload keeps you signed in.
-- Sign-in attempts are also limited per IP address.
+- The backend hashes passwords with bcrypt; the mock uses a salted SHA-256 stand-in.
+- Invitation links will be **emailed**; the mock returns a `devLink` so you can click through.
+- Sign-in attempts of real accounts are also limited per IP address.

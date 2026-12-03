@@ -9,7 +9,7 @@ import { Link as RouterLink, Navigate } from 'react-router-dom';
 import { ApiError, getErrorMessage, resendVerificationEmail, signUp } from '../../api';
 import { useAuth } from '../../app/authContext';
 import { paths } from '../../app/paths';
-import { AuthLayout, DevLink } from '../../components/common';
+import { AuthLayout } from '../../components/common';
 import { checkPassword, isValidEmail } from '../../utils/accounts';
 import { LIMITS } from '../../utils/limits';
 import { PasswordField } from './PasswordField';
@@ -25,7 +25,7 @@ export function SignUpPage() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState<{ devLink: string | null } | null>(null);
+  const [sent, setSent] = useState(false);
   const [resent, setResent] = useState(false);
 
   if (status === 'signedIn') return <Navigate to={paths.home} replace />;
@@ -54,7 +54,7 @@ export function SignUpPage() {
 
     setBusy(true);
     signUp({ displayName, email, password })
-      .then(setSent)
+      .then(() => setSent(true))
       .catch((failure: unknown) => {
         if (failure instanceof ApiError && (failure.field === 'displayName' || failure.field === 'email' || failure.field === 'password')) {
           setErrors({ [failure.field]: failure.message });
@@ -67,10 +67,7 @@ export function SignUpPage() {
 
   const sendAgain = () => {
     resendVerificationEmail(email)
-      .then((result) => {
-        setSent(result);
-        setResent(true);
-      })
+      .then(() => setResent(true))
       .catch((failure: unknown) => setFormError(getErrorMessage(failure)));
   };
 
@@ -91,7 +88,6 @@ export function SignUpPage() {
             {formError}
           </Alert>
         )}
-        <DevLink link={sent.devLink} label="open the confirmation link" />
         <Button variant="outlined" fullWidth sx={{ mt: 2 }} onClick={sendAgain}>
           Send the email again
         </Button>

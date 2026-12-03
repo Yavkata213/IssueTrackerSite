@@ -8,7 +8,7 @@ import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import { thinScrollbar } from '../../theme';
 import type { Permission } from '../../types';
-import { lockedKeys, permissionGroupId, permissionGroupLabel, withImplied } from '../../utils/permissions';
+import { lockedKeys, withImplied } from '../../utils/permissions';
 import { fieldHeight } from './fieldSx';
 
 interface PermissionListProps {
@@ -29,13 +29,13 @@ interface Group {
   items: Permission[];
 }
 
+/** The catalog grouped by the category of each permission, in the order the catalog lists them. */
 function groupsOf(catalog: Permission[]): Group[] {
   const groups: Group[] = [];
   for (const item of catalog) {
-    const id = permissionGroupId(item.key);
-    const group = groups.find((g) => g.id === id);
+    const group = groups.find((g) => g.id === item.category);
     if (group) group.items.push(item);
-    else groups.push({ id, label: permissionGroupLabel(id), items: [item] });
+    else groups.push({ id: item.category, label: item.category, items: [item] });
   }
   return groups;
 }

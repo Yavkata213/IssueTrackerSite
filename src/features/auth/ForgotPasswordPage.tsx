@@ -10,13 +10,13 @@ import { getErrorMessage, requestPasswordReset } from '../../api';
 import { paths } from '../../app/paths';
 import { isValidEmail } from '../../utils/accounts';
 import { LIMITS } from '../../utils/limits';
-import { AuthLayout, DevLink } from '../../components/common';
+import { AuthLayout } from '../../components/common';
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState<{ devLink: string | null } | null>(null);
+  const [sent, setSent] = useState(false);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -28,7 +28,7 @@ export function ForgotPasswordPage() {
     setBusy(true);
     setError(null);
     requestPasswordReset(email)
-      .then(setSent)
+      .then(() => setSent(true))
       .catch((failure: unknown) => setError(getErrorMessage(failure)))
       .finally(() => setBusy(false));
   };
@@ -45,7 +45,6 @@ export function ForgotPasswordPage() {
         <Alert severity="info">
           If there is an account for {email.trim()}, a link to choose a new password is on its way. It works for one hour.
         </Alert>
-        <DevLink link={sent.devLink} label="open the reset link" />
       </AuthLayout>
     );
   }

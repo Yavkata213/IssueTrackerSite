@@ -3,7 +3,7 @@ import Button from '@mui/material/Button';
 import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
 import { useEffect, useState } from 'react';
-import { acceptMyInvitation, getErrorMessage, listMyInvitations } from '../../api';
+import { acceptMyInvitation, getErrorMessage, isServerSession, listMyInvitations } from '../../api';
 import { useAuth } from '../../app/authContext';
 import { AuthLayout, ErrorToast, WorkspaceLogo } from '../../components/common';
 import type { MyInvitation } from '../../types';
@@ -16,7 +16,8 @@ interface NoWorkspacePageProps {
 
 /**
  * Shown to a signed-in person who belongs to no workspace: join one they were invited to, or
- * create their own.
+ * create their own. Creating a workspace uses the backend; invitations are not connected yet, so a
+ * backend account has none to join.
  */
 export function NoWorkspacePage({ onEntered }: NoWorkspacePageProps) {
   const { user, signOut } = useAuth();
@@ -24,6 +25,7 @@ export function NoWorkspacePage({ onEntered }: NoWorkspacePageProps) {
   const [creating, setCreating] = useState(false);
   const [joiningId, setJoiningId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const serverAccount = isServerSession();
 
   useEffect(() => {
     let cancelled = false;
@@ -53,7 +55,11 @@ export function NoWorkspacePage({ onEntered }: NoWorkspacePageProps) {
   return (
     <AuthLayout
       title={`Welcome${user ? `, ${user.displayName.split(' ')[0]}` : ''}`}
-      subtitle="You are not in a workspace yet. Join one you were invited to, or start your own."
+      subtitle={
+        serverAccount
+          ? 'You are not in a workspace yet.'
+          : 'You are not in a workspace yet. Join one you were invited to, or start your own.'
+      }
       footer={
         <Button onClick={() => void signOut()} sx={{ fontWeight: 400 }}>
           Sign out
@@ -95,7 +101,13 @@ export function NoWorkspacePage({ onEntered }: NoWorkspacePageProps) {
           </Divider>
         </Box>
       )}
-      <Button variant={invitations && invitations.length > 0 ? 'outlined' : 'contained'} size="large" fullWidth onClick={() => setCreating(true)} sx={{ height: 44, fontWeight: 500 }}>
+      <Button
+        variant={invitations && invitations.length > 0 ? 'outlined' : 'contained'}
+        size="large"
+        fullWidth
+        onClick={() => setCreating(true)}
+        sx={{ height: 44, fontWeight: 500 }}
+      >
         Create a workspace
       </Button>
       <CreateWorkspaceDialog open={creating} onClose={() => setCreating(false)} onCreated={onEntered} />

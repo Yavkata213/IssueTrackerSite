@@ -5,6 +5,8 @@ import type { RoleMember, User } from '../types';
 import { LIMITS } from '../utils/limits';
 import { PERMISSION } from '../utils/permissions';
 import { ApiError } from './errors';
+import { serverRequest } from './serverSession';
+import { isServerSession } from './session';
 import {
   clone,
   recordAudit,
@@ -41,8 +43,11 @@ function activeWorkspaceMemberIds(workspaceId: string): Set<string> {
   );
 }
 
-function requireRole(workspaceId: string, roleId: string, scope: 'SECTION' | 'WORKSPACE') {
-  const role = roles.find((r) => r.id === roleId && r.workspaceId === workspaceId && r.scope === scope);
+/** A workspace role of the workspace, or (with `sectionId`) a role of that section. */
+function requireRole(workspaceId: string, roleId: string, scope: 'SECTION' | 'WORKSPACE', sectionId: string | null = null) {
+  const role = roles.find(
+    (r) => r.id === roleId && r.workspaceId === workspaceId && r.scope === scope && r.sectionId === sectionId,
+  );
   if (!role) throw new ApiError('NOT_FOUND', 'Role not found.');
   return role;
 }
@@ -60,7 +65,7 @@ export async function listSectionRoleMembers(
 ): Promise<RoleMember[]> {
   requireSection(workspaceId, sectionId);
   requirePermission(sectionId, PERMISSION.sectionSettingsEdit);
-  requireRole(workspaceId, roleId, 'SECTION');
+  requireRole(workspaceId, roleId, 'SECTION', sectionId);
 
   const rows: RoleMember[] = [];
   for (const record of sectionMembers) {
@@ -105,7 +110,7 @@ export async function addSectionMember(
 ): Promise<RoleMember> {
   requireSection(workspaceId, sectionId);
   requirePermission(sectionId, PERMISSION.membersManage);
-  requireRole(workspaceId, roleId, 'SECTION');
+  requireRole(workspaceId, roleId, 'SECTION', sectionId);
   const user = userOf(userId);
   if (!user || !activeWorkspaceMemberIds(workspaceId).has(userId)) throw new ApiError('NOT_FOUND', 'Member not found.');
   if (sectionMembers.some((m) => m.sectionId === sectionId && m.userId === userId)) {
@@ -149,6 +154,9 @@ export async function removeSectionMember(workspaceId: string, sectionId: string
  * Needs `workspace.settings.roles`. Ordered by the date they joined the workspace.
  */
 export async function listWorkspaceRoleMembers(workspaceId: string, roleId: string): Promise<RoleMember[]> {
+  if (isServerSession()) {
+    return serverRequest<RoleMember[]>({ method: 'get', url: `/workspaces/${workspaceId}/roles/${roleId}/members` });
+  }
   requireWorkspace(workspaceId);
   requireWorkspacePermission(workspaceId, PERMISSION.workspaceRolesManage);
   requireRole(workspaceId, roleId, 'WORKSPACE');
@@ -173,6 +181,13 @@ export async function listWorkspaceRoleCandidates(
   roleId: string,
   search: string,
 ): Promise<User[]> {
+  if (isServerSession()) {
+    return serverRequest<User[]>({
+      method: 'get',
+      url: `/workspaces/${workspaceId}/roles/${roleId}/member-candidates`,
+      params: { search },
+    });
+  }
   const workspace = requireWorkspace(workspaceId);
   requireWorkspacePermission(workspaceId, PERMISSION.workspaceMembersAssignRoles);
   requireRole(workspaceId, roleId, 'WORKSPACE');
@@ -207,6 +222,9 @@ function requireAssignableMember(workspaceId: string, userId: string) {
  * the previous one. The Owner role cannot be handed out here.
  */
 export async function assignWorkspaceRole(workspaceId: string, roleId: string, userId: string): Promise<RoleMember> {
+  if (isServerSession()) {
+    return serverRequest<RoleMember>({ method: 'put', url: `/workspaces/${workspaceId}/members/${userId}/role`, data: { roleId } });
+  }
   requireWorkspace(workspaceId);
   requireWorkspacePermission(workspaceId, PERMISSION.workspaceMembersAssignRoles);
   const role = requireRole(workspaceId, roleId, 'WORKSPACE');
@@ -226,6 +244,9 @@ export async function assignWorkspaceRole(workspaceId: string, roleId: string, u
  * person gets the default role of the workspace.
  */
 export async function resetWorkspaceMemberRole(workspaceId: string, roleId: string, userId: string): Promise<void> {
+  if (isServerSession()) {
+    return serverRequest({ method: 'delete', url: `/workspaces/${workspaceId}/roles/${roleId}/members/${userId}` });
+  }
   const workspace = requireWorkspace(workspaceId);
   requireWorkspacePermission(workspaceId, PERMISSION.workspaceMembersAssignRoles);
   requireRole(workspaceId, roleId, 'WORKSPACE');

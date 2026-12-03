@@ -6,17 +6,9 @@ import { LIMITS } from '../utils/limits';
 import { isValidWorkspaceSlug } from '../utils/workspaceSlug';
 import { ApiError } from './errors';
 import { cleanText, clone, recordAudit } from './internal';
-import {
-  createDefaultRoles,
-  pinnedSectionIds,
-  sectionMembers,
-  sections,
-  statuses,
-  workspaceMembers,
-  workspaceMeta,
-  workspaces,
-} from './mockData';
-import { currentUserId } from './session';
+import { serverRequest } from './serverSession';
+import { createDefaultRoles, workspaceMembers, workspaceMeta, workspaces } from './mockData';
+import { currentUserId, isServerSession } from './session';
 
 /** Most workspaces one account can own. The backend applies the same limit. */
 const MAX_OWNED_WORKSPACES = 5;
@@ -29,12 +21,16 @@ export interface CreateWorkspaceInput {
 
 /**
  * POST /workspaces   { name, slug }
- * The signed-in user becomes the Owner. The backend creates, in one transaction: the workspace,
- * the default roles and their permissions, the owner's membership, and a first section ("General",
- * key GEN) with the statuses To do, In progress and Done, so there is something to open at once.
+ * The signed-in user becomes the Owner. The backend creates, in one transaction: the workspace, the
+ * workspace roles Owner (every permission) and Member (can see all sections) and the owner's
+ * membership. No section exists yet: people create sections, and their roles and statuses, themselves.
  * Returns the new workspace.
  */
 export async function createWorkspace(input: CreateWorkspaceInput): Promise<Workspace> {
+  if (isServerSession()) {
+    return serverRequest<Workspace>({ method: 'post', url: '/workspaces', data: { name: input.name, slug: input.slug } });
+  }
+
   const userId = currentUserId();
   const name = cleanText(input.name, 'Workspace name', LIMITS.workspaceName, true, 'name');
   const slug = input.slug.trim();
@@ -73,31 +69,6 @@ export async function createWorkspace(input: CreateWorkspaceInput): Promise<Work
     joinedAt: now,
     lastActiveAt: now,
   });
-
-  const section = {
-    id: crypto.randomUUID(),
-    workspaceId: workspace.id,
-    name: 'General',
-    key: 'GEN',
-    icon: 'folder',
-    description: 'A first section to start with. Rename it or add more in the settings.',
-  };
-  sections.push(section);
-  [
-    { name: 'To do', color: '#0288D1', isDefault: true },
-    { name: 'In progress', color: '#ED6C02', isDefault: false },
-    { name: 'Done', color: '#2E7D32', isDefault: false },
-  ].forEach((status, position) =>
-    statuses.push({ id: crypto.randomUUID(), workspaceId: workspace.id, sectionId: section.id, position, ...status }),
-  );
-  sectionMembers.push({
-    workspaceId: workspace.id,
-    sectionId: section.id,
-    userId,
-    roleId: `${workspace.id}-role-admin`,
-    addedAt: now,
-  });
-  pinnedSectionIds[workspace.id] = [section.id];
 
   recordAudit({ log: 'WORKSPACE', workspaceId: workspace.id, sectionId: null, action: 'workspace.created', targetType: 'WORKSPACE', targetId: workspace.id });
   return clone(workspace);

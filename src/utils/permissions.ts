@@ -1,6 +1,9 @@
 // Permission keys the UI checks. They must match the keys of the permission catalog
 // (`permissions.key` in docs/schema.sql). The catalog itself comes from the API.
 export const PERMISSION = {
+  /** Implied by every other section permission. */
+  sectionView: 'section.view',
+  issueCreate: 'issue.create',
   issueEdit: 'issue.edit',
   issueComment: 'issue.comment',
   /** Change issue status: move issues between statuses. */
@@ -12,10 +15,15 @@ export const PERMISSION = {
   categoriesManage: 'section.categories.manage',
   /** Reorder, rename, recolour and remove statuses. */
   statusesManage: 'section.statuses.manage',
+  /** Open the audit log of the section. */
+  sectionAuditView: 'section.audit.view',
   /** Manage the roles of the section and who has them. */
   membersManage: 'section.members.manage',
   // Workspace-scope permissions (workspace roles).
+  /** See every section (read-only unless a section role says more). Implied by every other workspace.sections.* permission. */
+  workspaceSectionsView: 'workspace.sections.view',
   workspaceSectionsCreate: 'workspace.sections.create',
+  /** Configure any section: settings, statuses, categories, roles and members (not issue work). */
   workspaceSectionsEdit: 'workspace.sections.edit',
   workspaceSectionsDelete: 'workspace.sections.delete',
   workspaceSectionsAudit: 'workspace.sections.audit.view',
@@ -43,28 +51,15 @@ export function hasPermission(granted: readonly string[], key: PermissionKey): b
   return granted.includes(key);
 }
 
-/** Headings of the permission groups in the role editor. */
-const PERMISSION_GROUP_LABELS: Record<string, string> = {
-  issue: 'Issues',
-  section: 'Section',
-  sections: 'Section',
-  members: 'User management',
-  settings: 'Workspace',
-};
-
-/** Group of a permission: `issue.edit` -> `issue`, `workspace.members.view` -> `members`. */
-export function permissionGroupId(key: string): string {
-  const parts = key.split('.');
-  return (parts[0] === 'workspace' ? parts[1] : parts[0]) ?? key;
-}
-
-export function permissionGroupLabel(groupId: string): string {
-  return PERMISSION_GROUP_LABELS[groupId] ?? groupId;
-}
-
-/** Permissions that are switched on by others: `View members` comes with every other member permission. */
+/**
+ * Permissions that are switched on by others: `View members` comes with every other member permission,
+ * `View all sections` with every other workspace section permission, and `View the section` with every
+ * other section permission (the backend applies the same rules when it saves a role).
+ */
 const IMPLIED: Record<string, (key: string) => boolean> = {
   [PERMISSION.workspaceMembersView]: (key) => key.startsWith('workspace.members.'),
+  [PERMISSION.workspaceSectionsView]: (key) => key.startsWith('workspace.sections.'),
+  [PERMISSION.sectionView]: (key) => key.startsWith('issue.') || key.startsWith('section.'),
 };
 
 /** Keys that are on only because another enabled permission implies them. */

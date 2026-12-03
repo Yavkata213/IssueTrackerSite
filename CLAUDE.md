@@ -1,7 +1,7 @@
 # Workspace Task & Issue Tracker - Frontend
 
 React + TypeScript single-page app for a multi-tenant task and issue tracker.
-This repo is the frontend only. The backend (Java / Spring Boot, PostgreSQL, JWT) is a separate project that is not built yet.
+This repo is the frontend only. The backend (Java / Spring Boot, PostgreSQL, JWT) is a separate project at `../IssueTracker`; so far it serves the account endpoints only.
 
 ## Working rules
 
@@ -84,13 +84,16 @@ Put these in one MUI theme. Do not hard-code colours in components.
 - Permissions are checked when a preset is opened, not stored in the preset.
 
 **Access control**
-- Roles: workspace roles and section roles, each granting permissions from a fixed permission catalog. Hide or disable UI the user's permissions do not allow, but treat the backend as the real enforcement.
+- Roles: workspace roles (global in the workspace) and section roles (every section has its own set), each granting permissions from a fixed catalog that groups them by category. Hide or disable UI the user's permissions do not allow, but treat the backend as the real enforcement.
+- A new workspace has the roles Owner and Member and no section. A person sees a section with `workspace.sections.view` (workspace role) or with a section role that has `section.view`. Without a section role they have the permissions of the section's default Member role; an explicit section role replaces them. `workspace.sections.edit` allows configuring every section (not issue work).
 
-## Backend assumptions (not built yet)
+## Backend
 
 - REST API, JWT authentication.
 - Shared database schema, every workspace-owned row has a workspace id. The frontend always works inside one selected workspace.
-- Until the backend exists, use typed mock data and a thin API layer (for example `src/api/`) so pages can switch to real endpoints without changes.
+- Accounts (`src/api/auth.ts`) use the real backend through `src/api/http.ts`; the Vite dev server forwards `/api` to port 8080. The access token stays in memory, and refreshes run one at a time (`serverSession.ts`).
+- The demo accounts stay in the mock so the board and the other pages can be tried. A backend account can create workspaces (`POST /workspaces`, `GET /workspaces`); a new one has no sections yet.
+- Everything not connected yet uses typed mock data behind the thin API layer (`src/api/`), so pages can switch to real endpoints without changes.
 
 ## Conventions
 

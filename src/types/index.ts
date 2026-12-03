@@ -50,6 +50,8 @@ export interface Permission {
   /** Label shown in the role editor, e.g. `Edit issues`. */
   name: string;
   scope: RoleScope;
+  /** Heading the role editor groups the permission under, e.g. `Issues`. The catalog arrives in display order. */
+  category: string;
   description: string | null;
 }
 
@@ -57,6 +59,8 @@ export interface Role {
   id: Uuid;
   workspaceId: Uuid;
   scope: RoleScope;
+  /** The section a SECTION role belongs to (every section has its own roles); null for a WORKSPACE role. */
+  sectionId: Uuid | null;
   name: string;
   description: string | null;
   isSystem: boolean;
@@ -71,6 +75,11 @@ export interface Section {
   /** Material icon name from the fixed allowlist, e.g. `laptop`. */
   icon: string;
   description: string | null;
+  /**
+   * The section's built-in `Member` role. Whoever can see the section but has no section role of their
+   * own has its permissions there.
+   */
+  defaultRoleId: Uuid | null;
 }
 
 export interface Status {

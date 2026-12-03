@@ -81,7 +81,12 @@ function section(
   icon: string,
   description: string,
 ): Section {
-  return { id, workspaceId, name, key, icon, description };
+  return { id, workspaceId, name, key, icon, description, defaultRoleId: sectionRoleId(id, 'Member') };
+}
+
+/** Id of a role of one section: every section has its own roles. */
+export function sectionRoleId(sectionId: string, roleName: string): string {
+  return `${sectionId}-role-${roleName.toLowerCase()}`;
 }
 
 export const sections: Section[] = [
@@ -107,43 +112,50 @@ export const sectionKeyHistory: { workspaceId: string; sectionId: string; oldKey
 function permission(
   key: string,
   name: string,
+  category: string,
   description: string,
   scope: Permission['scope'] = 'SECTION',
 ): Permission {
-  return { id: `perm-${key}`, key, name, scope, description };
+  return { id: `perm-${key}`, key, name, scope, category, description };
 }
 
-/** The permission catalog of section roles. */
+/** The permission catalog of section roles (the backend seeds the same list, in this order). */
 export const permissionCatalog: Permission[] = [
-  permission(PERMISSION.issueEdit, 'Edit issues', 'Edit issue title, description and priority.'),
-  permission(PERMISSION.issueComment, 'Comment on issues', 'Add comments to issues.'),
-  permission(PERMISSION.issueMove, 'Change issue status', 'Move issues between states: start, close, reopen.'),
-  permission(PERMISSION.issueAssignSelf, 'Assign issues to self', 'Assign unassigned issues to yourself.'),
+  permission(PERMISSION.sectionView, 'View the section', 'Access', 'See the section, its board and its issues. Implied by every other section permission.'),
+  permission(PERMISSION.issueCreate, 'Create issues', 'Issues', 'Create new issues in the section.'),
+  permission(PERMISSION.issueEdit, 'Edit issues', 'Issues', 'Edit issue title, description and priority.'),
+  permission(PERMISSION.issueComment, 'Comment on issues', 'Issues', 'Add comments to issues.'),
+  permission(PERMISSION.issueMove, 'Change issue status', 'Issues', 'Move issues between statuses.'),
+  permission(PERMISSION.issueAssignSelf, 'Assign issues to self', 'Issues', 'Assign unassigned issues to yourself.'),
   permission(
     PERMISSION.issueAssignOthers,
     'Assign issues to others',
+    'Issues',
     'Assign issues to other members. Includes assigning to yourself.',
   ),
-  permission(PERMISSION.issueDelete, 'Delete issues', 'Delete issues. Admins can restore them.'),
+  permission(PERMISSION.issueDelete, 'Delete issues', 'Issues', 'Delete issues. Admins can restore them.'),
   permission(
     PERMISSION.sectionSettingsEdit,
     'Edit section settings',
+    'Section configuration',
     'Change the name, key, icon and description of the section.',
   ),
-  permission(PERMISSION.categoriesManage, 'Manage categories', 'Create, edit, archive and delete categories.'),
+  permission(PERMISSION.categoriesManage, 'Manage categories', 'Section configuration', 'Create, edit, archive and delete categories.'),
   permission(
     PERMISSION.statusesManage,
     'Manage statuses',
-    'Reorder, rename, recolour and remove the statuses of the board.',
+    'Section configuration',
+    'Create, reorder, rename, recolour and remove the statuses of the board.',
   ),
-  permission(PERMISSION.membersManage, 'Manage members and roles', 'Edit the roles of the section and who has them.'),
+  permission(PERMISSION.sectionAuditView, 'View the audit log', 'Section configuration', 'Open the audit log of the section: who changed what, and when.'),
+  permission(PERMISSION.membersManage, 'Manage members and roles', 'Section members', 'Edit the roles of the section and who has them.'),
 ];
 
 const ALL_PERMISSION_KEYS = permissionCatalog.map((p) => p.key);
 const ISSUE_PERMISSION_KEYS = permissionCatalog.filter((p) => p.key.startsWith('issue.')).map((p) => p.key);
 
-function role(workspaceId: string, name: string, description: string, isSystem: boolean): Role {
-  return { id: `${workspaceId}-role-${name.toLowerCase()}`, workspaceId, scope: 'SECTION', name, description, isSystem };
+function role(workspaceId: string, sectionId: string, name: string, description: string, isSystem: boolean): Role {
+  return { id: sectionRoleId(sectionId, name), workspaceId, scope: 'SECTION', sectionId, name, description, isSystem };
 }
 
 export const roles: Role[] = [];
@@ -168,7 +180,7 @@ function member(sectionId: string, userId: string, roleName: string): SectionMem
     workspaceId,
     sectionId,
     userId,
-    roleId: `${workspaceId}-role-${roleName.toLowerCase()}`,
+    roleId: sectionRoleId(sectionId, roleName),
     addedAt: timestampDaysAgo(5 + ((memberCounter * 37) % 300)),
   };
 }
@@ -190,21 +202,22 @@ export const sectionMembers: SectionMemberRecord[] = [
 
 // ---- Workspace roles, members and permissions ---------------------------
 
-/** The permission catalog of workspace roles (13 permissions in three groups). */
+/** The permission catalog of workspace roles (14 permissions in three groups; the backend seeds the same list). */
 export const workspacePermissionCatalog: Permission[] = [
-  permission(PERMISSION.workspaceSectionsCreate, 'Create sections', 'Create new sections, each with its own issues and roles.', 'WORKSPACE'),
-  permission(PERMISSION.workspaceSectionsEdit, 'Edit any section', 'Rename any section and change its settings.', 'WORKSPACE'),
-  permission(PERMISSION.workspaceSectionsDelete, 'Delete sections', 'Delete sections. Owners can restore them.', 'WORKSPACE'),
-  permission(PERMISSION.workspaceSectionsAudit, 'View any section\u2019s audit log', 'Open the audit log of any section.', 'WORKSPACE'),
-  permission(PERMISSION.workspaceMembersView, 'View members', 'See the member list with status and roles. Implied by every other user permission.', 'WORKSPACE'),
-  permission(PERMISSION.workspaceMembersCreate, 'Create users', 'Create accounts and send invites or temporary passwords.', 'WORKSPACE'),
-  permission(PERMISSION.workspaceMembersEdit, 'Edit users', 'Change another person\u2019s name and email.', 'WORKSPACE'),
-  permission(PERMISSION.workspaceMembersDeactivate, 'Deactivate users', 'Deactivate and reactivate accounts. Their issues and comments stay.', 'WORKSPACE'),
-  permission(PERMISSION.workspaceMembersAssignRoles, 'Assign roles', 'Change the workspace role and the section roles of a member.', 'WORKSPACE'),
-  permission(PERMISSION.workspaceMembersInvite, 'Invite users', 'Invite people to the workspace by email.', 'WORKSPACE'),
-  permission(PERMISSION.workspaceMembersRemove, 'Remove users', 'Remove a member from the workspace.', 'WORKSPACE'),
-  permission(PERMISSION.workspaceSettingsEdit, 'Edit workspace settings', 'Change the name, logo, URL and default role of the workspace.', 'WORKSPACE'),
-  permission(PERMISSION.workspaceRolesManage, 'Manage workspace roles', 'Create, edit and delete workspace roles.', 'WORKSPACE'),
+  permission(PERMISSION.workspaceSectionsView, 'View all sections', 'Sections', 'See every section and its issues without being a member of it. Implied by every other section permission. Without a section role the person has the permissions of the section\u2019s default role.', 'WORKSPACE'),
+  permission(PERMISSION.workspaceSectionsCreate, 'Create sections', 'Sections', 'Create new sections, each with its own issues and roles.', 'WORKSPACE'),
+  permission(PERMISSION.workspaceSectionsEdit, 'Edit any section', 'Sections', 'Configure any section: settings, statuses, categories, roles and members. Does not allow working on issues.', 'WORKSPACE'),
+  permission(PERMISSION.workspaceSectionsDelete, 'Delete sections', 'Sections', 'Delete sections. Owners can restore them.', 'WORKSPACE'),
+  permission(PERMISSION.workspaceSectionsAudit, 'View any section\u2019s audit log', 'Sections', 'Open the audit log of any section.', 'WORKSPACE'),
+  permission(PERMISSION.workspaceMembersView, 'View members', 'Users', 'See the member list with status and roles. Implied by every other user permission.', 'WORKSPACE'),
+  permission(PERMISSION.workspaceMembersCreate, 'Create users', 'Users', 'Create accounts and send invites or temporary passwords.', 'WORKSPACE'),
+  permission(PERMISSION.workspaceMembersEdit, 'Edit users', 'Users', 'Change another person\u2019s name and email.', 'WORKSPACE'),
+  permission(PERMISSION.workspaceMembersDeactivate, 'Deactivate users', 'Users', 'Deactivate and reactivate accounts. Their issues and comments stay.', 'WORKSPACE'),
+  permission(PERMISSION.workspaceMembersAssignRoles, 'Assign roles', 'Users', 'Change the workspace role and the section roles of a member.', 'WORKSPACE'),
+  permission(PERMISSION.workspaceMembersInvite, 'Invite users', 'Users', 'Invite people to the workspace by email.', 'WORKSPACE'),
+  permission(PERMISSION.workspaceMembersRemove, 'Remove users', 'Users', 'Remove a member from the workspace.', 'WORKSPACE'),
+  permission(PERMISSION.workspaceSettingsEdit, 'Edit workspace settings', 'Workspace', 'Change the name, logo, URL and default role of the workspace.', 'WORKSPACE'),
+  permission(PERMISSION.workspaceRolesManage, 'Manage workspace roles', 'Workspace', 'Create, edit and delete workspace roles.', 'WORKSPACE'),
 ];
 
 const ALL_WORKSPACE_KEYS = workspacePermissionCatalog.map((p) => p.key);
@@ -215,37 +228,75 @@ function workspaceRoleId(workspaceId: string, name: string): string {
 }
 
 function workspaceRole(workspaceId: string, name: string, description: string, isSystem: boolean): Role {
-  return { id: workspaceRoleId(workspaceId, name), workspaceId, scope: 'WORKSPACE', name, description, isSystem };
+  return {
+    id: workspaceRoleId(workspaceId, name),
+    workspaceId,
+    scope: 'WORKSPACE',
+    sectionId: null,
+    name,
+    description,
+    isSystem,
+  };
 }
 
 /**
- * The roles every workspace starts with, as the backend creates them from a template in the same
- * transaction as the workspace: four workspace roles (Owner, Co-admin, People manager, Member) and
- * four section roles (Admin, Agent, Member, Viewer), each with its permissions.
+ * The roles a new workspace starts with, as the backend creates them in the same transaction as the
+ * workspace: the workspace roles Owner (every permission) and Member (can see all sections). Nothing
+ * else: people create more roles, and the sections with their roles, themselves.
  */
 export function createDefaultRoles(workspaceId: string): { ownerRoleId: string; defaultRoleId: string } {
   roles.push(
     workspaceRole(workspaceId, 'Owner', 'Full control of the workspace. Cannot be changed or deleted.', true),
-    workspaceRole(workspaceId, 'Co-admin', 'Runs the workspace together with the owner.', false),
-    workspaceRole(workspaceId, 'People manager', 'Manages accounts and keeps an eye on workspace activity.', false),
-    workspaceRole(workspaceId, 'Member', 'Standard access. Access to sections is set by section roles.', false),
-    role(workspaceId, 'Admin', 'Full control of the section: settings, categories, statuses and roles.', true),
-    role(workspaceId, 'Agent', 'Works issues day to day: assigns, updates and closes them.', false),
-    role(workspaceId, 'Member', 'Standard access: can move issues between statuses.', true),
-    role(workspaceId, 'Viewer', 'Can view the section and its issues.', true),
+    workspaceRole(
+      workspaceId,
+      'Member',
+      'Standard access. Can see every section; what they may do in a section is set there.',
+      false,
+    ),
   );
   rolePermissionKeys[workspaceRoleId(workspaceId, 'Owner')] = [...ALL_WORKSPACE_KEYS];
-  rolePermissionKeys[workspaceRoleId(workspaceId, 'Co-admin')] = [...ALL_WORKSPACE_KEYS];
-  rolePermissionKeys[workspaceRoleId(workspaceId, 'People manager')] = [PERMISSION.workspaceSectionsAudit, ...MEMBERS_KEYS];
-  rolePermissionKeys[workspaceRoleId(workspaceId, 'Member')] = [];
-  rolePermissionKeys[`${workspaceId}-role-admin`] = [...ALL_PERMISSION_KEYS];
-  rolePermissionKeys[`${workspaceId}-role-agent`] = [...ISSUE_PERMISSION_KEYS, PERMISSION.categoriesManage];
-  rolePermissionKeys[`${workspaceId}-role-member`] = [PERMISSION.issueMove];
-  rolePermissionKeys[`${workspaceId}-role-viewer`] = [];
+  rolePermissionKeys[workspaceRoleId(workspaceId, 'Member')] = [PERMISSION.workspaceSectionsView];
   return { ownerRoleId: workspaceRoleId(workspaceId, 'Owner'), defaultRoleId: workspaceRoleId(workspaceId, 'Member') };
 }
 
-for (const workspaceId of ['ws-acme', 'ws-globex']) createDefaultRoles(workspaceId);
+/**
+ * The roles a new section starts with: only `Member`, the built-in role everyone who can see the
+ * section has until they get another one. More roles are made by the people who manage the section.
+ */
+export function createDefaultSectionRoles(workspaceId: string, sectionId: string): void {
+  roles.push(role(workspaceId, sectionId, 'Member', 'Everyone who can see the section has these permissions until they get another role.', true));
+  rolePermissionKeys[sectionRoleId(sectionId, 'Member')] = [
+    PERMISSION.sectionView,
+    PERMISSION.issueCreate,
+    PERMISSION.issueComment,
+    PERMISSION.issueMove,
+  ];
+}
+
+// The demo workspaces: the default roles, plus the extra roles their people use.
+for (const workspaceId of ['ws-acme', 'ws-globex']) {
+  createDefaultRoles(workspaceId);
+  roles.push(
+    workspaceRole(workspaceId, 'Co-admin', 'Runs the workspace together with the owner.', false),
+    workspaceRole(workspaceId, 'People manager', 'Manages accounts and keeps an eye on workspace activity.', false),
+  );
+  rolePermissionKeys[workspaceRoleId(workspaceId, 'Co-admin')] = [...ALL_WORKSPACE_KEYS];
+  rolePermissionKeys[workspaceRoleId(workspaceId, 'People manager')] = [PERMISSION.workspaceSectionsView, PERMISSION.workspaceSectionsAudit, ...MEMBERS_KEYS];
+}
+
+// Every demo section: the built-in Member role and the roles its people use.
+for (const demoSection of sections) {
+  createDefaultSectionRoles(demoSection.workspaceId, demoSection.id);
+  const { workspaceId, id } = demoSection;
+  roles.push(
+    role(workspaceId, id, 'Admin', 'Full control of the section: settings, categories, statuses and roles.', false),
+    role(workspaceId, id, 'Agent', 'Works issues day to day: assigns, updates and closes them.', false),
+    role(workspaceId, id, 'Viewer', 'Can view the section and its issues.', false),
+  );
+  rolePermissionKeys[sectionRoleId(id, 'Admin')] = [...ALL_PERMISSION_KEYS];
+  rolePermissionKeys[sectionRoleId(id, 'Agent')] = [...ISSUE_PERMISSION_KEYS, PERMISSION.sectionView, PERMISSION.categoriesManage];
+  rolePermissionKeys[sectionRoleId(id, 'Viewer')] = [PERMISSION.sectionView];
+}
 
 export interface WorkspaceMemberRecord {
   workspaceId: string;

@@ -1,5 +1,5 @@
-// Thin API layer. Pages only talk to these functions; today they read and write
-// the in-memory mock store, later each one becomes a REST call (axios + JWT).
+// Thin API layer. Pages only talk to these functions. The account functions (auth.ts) call the real
+// backend; everything else reads and writes the in-memory mock store and later becomes a REST call.
 //
 // Rules every function follows, so the swap needs no page changes:
 // - async, typed, returns clones (never references into the store);
@@ -11,8 +11,10 @@
 import type { SectionBoardData, SidebarSection, Status, User, WorkspaceSummary } from '../types';
 import { PERMISSION } from '../utils/permissions';
 import { ApiError } from './errors';
-import { currentUserId } from './session';
+import { fetchServerUser, serverRequest } from './serverSession';
+import { currentUserId, isServerSession } from './session';
 import {
+  canViewSection,
   clone,
   findSectionByKey,
   permissionsOf,
@@ -40,6 +42,7 @@ export * from './workspace';
 
 /** GET /me */
 export async function getCurrentUser(): Promise<User> {
+  if (isServerSession()) return fetchServerUser();
   const current = users.find((u) => u.id === currentUserId());
   if (!current) throw new ApiError('NOT_FOUND', 'Current user not found.');
   return clone(current);
@@ -47,6 +50,7 @@ export async function getCurrentUser(): Promise<User> {
 
 /** GET /workspaces: workspaces of the current user, with member count, the user's role and permissions. */
 export async function listWorkspaces(): Promise<WorkspaceSummary[]> {
+  if (isServerSession()) return serverRequest<WorkspaceSummary[]>({ method: 'get', url: '/workspaces' });
   return clone(
     workspaces
       .filter((workspace) => workspaceMembers.some((m) => m.workspaceId === workspace.id && m.userId === currentUserId()))
@@ -59,12 +63,16 @@ export async function listWorkspaces(): Promise<WorkspaceSummary[]> {
   );
 }
 
-/** GET /workspaces/{workspaceId}/sections: sections the user belongs to, with pin state and role. */
+/**
+ * GET /workspaces/{workspaceId}/sections: the sections the user can see (all of them with
+ * `workspace.sections.view`, otherwise those where their section role has `section.view`), with pin
+ * state and role. The role is the user's own, or the section's default role when they have none.
+ */
 export async function listSidebarSections(workspaceId: string): Promise<SidebarSection[]> {
   const pinned = pinnedSectionIds[workspaceId] ?? [];
   return clone(
     sections
-      .filter((s) => s.workspaceId === workspaceId)
+      .filter((s) => s.workspaceId === workspaceId && canViewSection(s))
       .map((s) => ({
         ...s,
         pinned: pinned.includes(s.id),
@@ -187,5 +195,5 @@ export * from './roleMembers';
 export * from './issues';
 export * from './auth';
 export * from './invitations';
-export { hasSession } from './session';
+export { isServerSession, onSessionEnded } from './session';
 export * from './workspaces';

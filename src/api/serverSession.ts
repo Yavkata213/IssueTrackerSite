@@ -1,0 +1,91 @@
+// The session of an account that lives in the database. The access token (JWT) is kept in memory
+// only. The refresh token is in an httpOnly cookie this code cannot read; every refresh replaces it
+// and the old one stops working, so refreshes must never run side by side: the backend would take
+// the second one for a stolen token and end the session.
+
+import type { AxiosRequestConfig } from 'axios';
+import type { User } from '../types';
+import { ApiError } from './errors';
+import { request } from './http';
+import { endSession, setServerUser } from './session';
+
+interface SessionResponse {
+  accessToken: string;
+  expiresInSeconds: number;
+  user: User;
+}
+
+let accessToken: string | null = null;
+let refreshing: Promise<User> | null = null;
+
+function keep(session: SessionResponse): User {
+  accessToken = session.accessToken;
+  setServerUser(session.user);
+  return session.user;
+}
+
+/** One at a time across the tabs of this browser, because they share the cookie. */
+function oneTabAtATime<T>(task: () => Promise<T>): Promise<T> {
+  // Locks are missing on plain http pages other than localhost.
+  if (!navigator.locks) return task();
+  return navigator.locks.request('issue-tracker-session', task) as Promise<T>;
+}
+
+export async function serverSignIn(email: string, password: string): Promise<User> {
+  return keep(await request<SessionResponse>({ method: 'post', url: '/auth/sign-in', data: { email, password } }));
+}
+
+/** A new access token from the cookie. Callers that arrive while one is running share its result. */
+export function refreshSession(): Promise<User> {
+  refreshing ??= oneTabAtATime(async () => keep(await request<SessionResponse>({ method: 'post', url: '/auth/refresh' }))).finally(
+    () => {
+      refreshing = null;
+    },
+  );
+  return refreshing;
+}
+
+export async function serverSignOut(): Promise<void> {
+  try {
+    await oneTabAtATime(() => request({ method: 'post', url: '/auth/sign-out' }));
+  } catch {
+    // The person is signed out here in any case. If the server was not reached, the cookie stays
+    // and the next reload restores the session.
+  } finally {
+    accessToken = null;
+    setServerUser(null);
+  }
+}
+
+const isUnauthenticated = (failure: unknown) => failure instanceof ApiError && failure.code === 'UNAUTHENTICATED';
+
+/**
+ * A request to the backend that needs a signed-in account. It sends the access token; an expired token is
+ * replaced once and the request is sent again (a 401 means nothing was done, so that is safe). A session
+ * that is over signs the person out.
+ */
+export async function serverRequest<T = void>(config: AxiosRequestConfig): Promise<T> {
+  const send = () =>
+    request<T>({ ...config, headers: { ...config.headers, Authorization: `Bearer ${accessToken}` } });
+
+  try {
+    return await send();
+  } catch (failure) {
+    if (!isUnauthenticated(failure)) throw failure;
+  }
+  try {
+    await refreshSession();
+    return await send();
+  } catch (failure) {
+    if (isUnauthenticated(failure)) {
+      accessToken = null;
+      endSession();
+    }
+    throw failure;
+  }
+}
+
+/** GET /me. */
+export function fetchServerUser(): Promise<User> {
+  return serverRequest<User>({ method: 'get', url: '/me' });
+}

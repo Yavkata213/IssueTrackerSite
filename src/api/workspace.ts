@@ -16,6 +16,8 @@ import { LIMITS } from '../utils/limits';
 import { PERMISSION, withImplied } from '../utils/permissions';
 import { isValidWorkspaceSlug } from '../utils/workspaceSlug';
 import { ApiError } from './errors';
+import { serverRequest } from './serverSession';
+import { isServerSession } from './session';
 import { invitationRows } from './invitations';
 import type { RoleInput } from './internal';
 import {
@@ -58,6 +60,7 @@ function toRoleDetail(role: Role): RoleDetail {
  * Everything the General and Roles tabs show. Throws FORBIDDEN without `workspace.settings.edit`.
  */
 export async function getWorkspaceSettings(workspaceId: string): Promise<WorkspaceSettingsData> {
+  if (isServerSession()) return serverRequest<WorkspaceSettingsData>({ method: 'get', url: `/workspaces/${workspaceId}/settings` });
   const workspace = requireWorkspace(workspaceId);
   requireWorkspacePermission(workspaceId, PERMISSION.workspaceSettingsEdit);
   return clone({
@@ -85,12 +88,30 @@ export interface WorkspaceGeneralInput {
 
 const LOGO_TYPES = ['image/png', 'image/jpeg'];
 
+/** The backend only removes a logo for now; uploading one needs file storage, which is not built yet. */
+function updateOnServer(workspaceId: string, input: WorkspaceGeneralInput): Promise<Workspace> {
+  if (input.logo.kind === 'replace') {
+    throw new ApiError('VALIDATION', 'Uploading a logo is not available yet.', 'logo');
+  }
+  return serverRequest<Workspace>({
+    method: 'patch',
+    url: `/workspaces/${workspaceId}`,
+    data: {
+      name: input.name,
+      slug: input.slug,
+      defaultRoleId: input.defaultRoleId,
+      removeLogo: input.logo.kind === 'remove',
+    },
+  });
+}
+
 /**
  * PATCH /workspaces/{workspaceId}   (multipart when the logo is replaced)
  * Needs `workspace.settings.edit`. Returns the updated workspace.
  * The real endpoint also checks that the logo is a square PNG/JPG of at least 128 x 128 px.
  */
 export async function updateWorkspaceGeneral(workspaceId: string, input: WorkspaceGeneralInput): Promise<Workspace> {
+  if (isServerSession()) return updateOnServer(workspaceId, input);
   const workspace = requireWorkspace(workspaceId);
   requireWorkspacePermission(workspaceId, PERMISSION.workspaceSettingsEdit);
 
@@ -137,6 +158,7 @@ function requireEditableRole(workspaceId: string, roleId: string): Role {
 
 /** POST /workspaces/{workspaceId}/roles. Needs `workspace.settings.roles`. Returns the new role. */
 export async function createWorkspaceRole(workspaceId: string, input: RoleInput): Promise<RoleDetail> {
+  if (isServerSession()) return serverRequest<RoleDetail>({ method: 'post', url: `/workspaces/${workspaceId}/roles`, data: input });
   requireWorkspace(workspaceId);
   requireWorkspacePermission(workspaceId, PERMISSION.workspaceRolesManage);
   const values = readRoleInput(workspaceId, 'WORKSPACE', workspacePermissionCatalog, null, input);
@@ -145,6 +167,7 @@ export async function createWorkspaceRole(workspaceId: string, input: RoleInput)
     id: crypto.randomUUID(),
     workspaceId,
     scope: 'WORKSPACE',
+    sectionId: null,
     name: values.name,
     description: values.description,
     isSystem: false,
@@ -161,6 +184,9 @@ export async function createWorkspaceRole(workspaceId: string, input: RoleInput)
  * The Owner role cannot be changed. "View members" is added when another member permission is on.
  */
 export async function updateWorkspaceRole(workspaceId: string, roleId: string, input: RoleInput): Promise<RoleDetail> {
+  if (isServerSession()) {
+    return serverRequest<RoleDetail>({ method: 'put', url: `/workspaces/${workspaceId}/roles/${roleId}`, data: input });
+  }
   requireWorkspace(workspaceId);
   requireWorkspacePermission(workspaceId, PERMISSION.workspaceRolesManage);
   const role = requireEditableRole(workspaceId, roleId);
@@ -179,6 +205,7 @@ export async function updateWorkspaceRole(workspaceId: string, roleId: string, i
  * workspace and roles that still have members.
  */
 export async function deleteWorkspaceRole(workspaceId: string, roleId: string): Promise<void> {
+  if (isServerSession()) return serverRequest({ method: 'delete', url: `/workspaces/${workspaceId}/roles/${roleId}` });
   const workspace = requireWorkspace(workspaceId);
   requireWorkspacePermission(workspaceId, PERMISSION.workspaceRolesManage);
   const role = requireEditableRole(workspaceId, roleId);
@@ -207,6 +234,23 @@ const SORTERS: Record<MemberSort, (a: WorkspaceMember, b: WorkspaceMember) => nu
   joined: (a, b) => Date.parse(b.joinedAt) - Date.parse(a.joinedAt),
 };
 
+/** The server filters, sorts and pages; an empty role or section filter is left out of the request. */
+function listOnServer(workspaceId: string, query: WorkspaceMemberQuery): Promise<WorkspaceMemberPage> {
+  return serverRequest<WorkspaceMemberPage>({
+    method: 'get',
+    url: `/workspaces/${workspaceId}/members`,
+    params: {
+      search: query.search,
+      roleId: query.roleId ?? undefined,
+      sectionId: query.sectionId ?? undefined,
+      status: query.status,
+      sort: query.sort,
+      page: query.page,
+      size: query.pageSize,
+    },
+  });
+}
+
 /**
  * GET /workspaces/{workspaceId}/members?search=&roleId=&sectionId=&status=&sort=&page=&size=
  * Needs `workspace.members.view`. Filtering, sorting and paging are done by the server.
@@ -216,6 +260,7 @@ export async function listWorkspaceMembers(
   workspaceId: string,
   query: WorkspaceMemberQuery,
 ): Promise<WorkspaceMemberPage> {
+  if (isServerSession()) return listOnServer(workspaceId, query);
   requireWorkspace(workspaceId);
   requireWorkspacePermission(workspaceId, PERMISSION.workspaceMembersView);
 
