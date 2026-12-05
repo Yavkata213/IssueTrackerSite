@@ -89,7 +89,6 @@ export interface Status {
   name: string;
   color: string | null;
   position: number;
-  isDefault: boolean;
 }
 
 export interface Category {

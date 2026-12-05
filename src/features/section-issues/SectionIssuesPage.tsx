@@ -1,20 +1,22 @@
 import SettingsIcon from '@mui/icons-material/Settings';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
+import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
-import { getErrorMessage, getSectionBoard, moveIssue, reorderStatuses } from '../../api';
+import { createIssue, createStatus, deleteStatus, getErrorMessage, getSectionBoard, moveIssue, reorderStatuses, updateStatus } from '../../api';
 import { paths } from '../../app/paths';
 import { useWorkspace } from '../../app/workspaceContext';
-import { ErrorToast, LoadError } from '../../components/common';
+import { ConfirmDialog, ErrorToast, LoadError } from '../../components/common';
 import { PageLayout } from '../../layout/PageLayout';
-import type { IssueDetailData, SectionBoardData } from '../../types';
+import type { IssueDetailData, SectionBoardData, Status } from '../../types';
 import { isOverdue } from '../../utils/dates';
 import { hasPermission, PERMISSION } from '../../utils/permissions';
 import { isValidSectionKey } from '../../utils/sectionKey';
 import { IssuePanel } from '../issue/IssuePanel';
 import { BoardView } from './board/BoardView';
+import { StatusEditDialog } from './board/StatusEditDialog';
 import { EMPTY_FILTERS, filterIssues, formatIssueId } from './filters';
 import type { IssueFilterState } from './filters';
 import { IssueToolbar } from './IssueToolbar';
@@ -166,6 +168,70 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
     [workspace.id, sectionId, data, rollBack],
   );
 
+  const theme = useTheme();
+  const [editingStatus, setEditingStatus] = useState<Status | null>(null);
+  const [deletingStatus, setDeletingStatus] = useState<Status | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+
+  /** Creates the issue in the column and shows it at the bottom; a failure is shown and rethrown so the card stays open. */
+  const handleCreateIssue = useCallback(
+    async (statusId: string, title: string) => {
+      if (!sectionId) return;
+      try {
+        const created = await createIssue(workspace.id, sectionId, { statusId, title });
+        setData((prev) => (prev ? { ...prev, issues: [...prev.issues, created] } : prev));
+      } catch (error) {
+        setNotice(getErrorMessage(error));
+        throw error;
+      }
+    },
+    [workspace.id, sectionId],
+  );
+
+  /** Adds a column with a free default name, then opens it for renaming. */
+  const handleAddStatus = useCallback(() => {
+    if (!sectionId || !data) return;
+    const taken = new Set(data.statuses.map((s) => s.name.toLowerCase()));
+    let name = 'New status';
+    for (let n = 2; taken.has(name.toLowerCase()); n += 1) name = `New status ${n}`;
+    const colors = theme.palette.categoryColors;
+    const color = colors[data.statuses.length % colors.length];
+    createStatus(workspace.id, sectionId, { name, color })
+      .then((created) => {
+        setData((prev) => (prev ? { ...prev, statuses: [...prev.statuses, created] } : prev));
+        setEditingStatus(created);
+      })
+      .catch((error: unknown) => setNotice(getErrorMessage(error)));
+  }, [workspace.id, sectionId, data, theme]);
+
+  const handleSaveStatus = useCallback(
+    async (status: Status, values: { name: string; color: string }) => {
+      if (!sectionId) return;
+      const saved = await updateStatus(workspace.id, sectionId, status.id, values);
+      setData((prev) =>
+        prev ? { ...prev, statuses: prev.statuses.map((s) => (s.id === saved.id ? saved : s)) } : prev,
+      );
+    },
+    [workspace.id, sectionId],
+  );
+
+  const confirmDeleteStatus = () => {
+    if (!sectionId || !deletingStatus) return;
+    const status = deletingStatus;
+    setDeleteBusy(true);
+    deleteStatus(workspace.id, sectionId, status.id)
+      .then(() => {
+        setData((prev) =>
+          prev ? { ...prev, statuses: prev.statuses.filter((s) => s.id !== status.id) } : prev,
+        );
+      })
+      .catch((error: unknown) => setNotice(getErrorMessage(error)))
+      .finally(() => {
+        setDeleteBusy(false);
+        setDeletingStatus(null);
+      });
+  };
+
   const maps = useMemo(
     () => ({
       categoriesById: new Map((data?.categories ?? []).map((c) => [c.id, c])),
@@ -262,6 +328,12 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
             onMoveIssue={handleMoveIssue}
             onOpenIssue={openIssue}
             onReorderStatuses={handleReorderStatuses}
+            canCreateIssues={hasPermission(permissions, PERMISSION.issueCreate)}
+            canManageStatuses={hasPermission(permissions, PERMISSION.statusesManage)}
+            onCreateIssue={handleCreateIssue}
+            onAddStatus={handleAddStatus}
+            onEditStatus={setEditingStatus}
+            onDeleteStatus={setDeletingStatus}
           />
         ) : (
           <TableView
@@ -277,6 +349,17 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
       {panelKey && (
         <IssuePanel open={openIssueKey !== null} issueKey={panelKey} onClose={closeIssue} onChanged={handleIssueChanged} />
       )}
+      <StatusEditDialog status={editingStatus} onSave={handleSaveStatus} onClose={() => setEditingStatus(null)} />
+      <ConfirmDialog
+        open={deletingStatus !== null}
+        title="Remove status"
+        message={`Remove the status “${deletingStatus?.name ?? ''}”? A status that still has issues cannot be removed.`}
+        confirmLabel="Remove"
+        destructive
+        busy={deleteBusy}
+        onConfirm={confirmDeleteStatus}
+        onClose={() => setDeletingStatus(null)}
+      />
       <ErrorToast message={notice} onClose={() => setNotice(null)} />
     </PageLayout>
   );

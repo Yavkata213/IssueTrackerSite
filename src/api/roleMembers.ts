@@ -27,6 +27,10 @@ import type { SectionMemberRecord } from './mockData';
 
 const MAX_CANDIDATES = 20;
 
+function sectionUrl(workspaceId: string, sectionId: string): string {
+  return `/workspaces/${workspaceId}/sections/${sectionId}`;
+}
+
 function userOf(userId: string): User | undefined {
   return users.find((u) => u.id === userId);
 }
@@ -63,6 +67,9 @@ export async function listSectionRoleMembers(
   sectionId: string,
   roleId: string,
 ): Promise<RoleMember[]> {
+  if (isServerSession()) {
+    return serverRequest<RoleMember[]>({ method: 'get', url: `${sectionUrl(workspaceId, sectionId)}/roles/${roleId}/members` });
+  }
   requireSection(workspaceId, sectionId);
   requirePermission(sectionId, PERMISSION.sectionSettingsEdit);
   requireRole(workspaceId, roleId, 'SECTION', sectionId);
@@ -86,6 +93,9 @@ export async function listSectionMemberCandidates(
   sectionId: string,
   search: string,
 ): Promise<User[]> {
+  if (isServerSession()) {
+    return serverRequest<User[]>({ method: 'get', url: `${sectionUrl(workspaceId, sectionId)}/member-candidates`, params: { search } });
+  }
   requireSection(workspaceId, sectionId);
   requirePermission(sectionId, PERMISSION.membersManage);
   const active = activeWorkspaceMemberIds(workspaceId);
@@ -108,6 +118,9 @@ export async function addSectionMember(
   roleId: string,
   userId: string,
 ): Promise<RoleMember> {
+  if (isServerSession()) {
+    return serverRequest<RoleMember>({ method: 'post', url: `${sectionUrl(workspaceId, sectionId)}/members`, data: { userId, roleId } });
+  }
   requireSection(workspaceId, sectionId);
   requirePermission(sectionId, PERMISSION.membersManage);
   requireRole(workspaceId, roleId, 'SECTION', sectionId);
@@ -129,6 +142,7 @@ export async function addSectionMember(
  * with the permission to manage roles would be left.
  */
 export async function removeSectionMember(workspaceId: string, sectionId: string, userId: string): Promise<void> {
+  if (isServerSession()) return serverRequest({ method: 'delete', url: `${sectionUrl(workspaceId, sectionId)}/members/${userId}` });
   requireSection(workspaceId, sectionId);
   requirePermission(sectionId, PERMISSION.membersManage);
   const index = sectionMembers.findIndex((m) => m.sectionId === sectionId && m.userId === userId);

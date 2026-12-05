@@ -16,12 +16,12 @@ interface StatusMenuProps {
   canMoveRight: boolean;
   onMoveLeft: () => void;
   onMoveRight: () => void;
+  /** Opens the dialog for name and colour (both menu entries lead there). */
+  onEdit: () => void;
+  onDelete: () => void;
 }
 
-/**
- * Column menu. Only "Move left" and "Move right" are wired up; rename, colour and remove
- * have no dialogs in the design yet and just close the menu.
- */
+/** Column menu, shown only to people who may manage the statuses of the section. */
 export function StatusMenu({
   anchorEl,
   onClose,
@@ -29,6 +29,8 @@ export function StatusMenu({
   canMoveRight,
   onMoveLeft,
   onMoveRight,
+  onEdit,
+  onDelete,
 }: StatusMenuProps) {
   return (
     <Menu
@@ -39,13 +41,25 @@ export function StatusMenu({
       transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       slotProps={{ paper: { sx: { width: 204, mt: 0.5 } }, list: { dense: false, sx: { py: 0.5 } } }}
     >
-      <MenuItem onClick={onClose} sx={{ minHeight: 36 }}>
+      <MenuItem
+        onClick={() => {
+          onEdit();
+          onClose();
+        }}
+        sx={{ minHeight: 36 }}
+      >
         <ListItemIcon>
           <EditIcon fontSize="small" />
         </ListItemIcon>
         <ListItemText>Rename status</ListItemText>
       </MenuItem>
-      <MenuItem onClick={onClose} sx={{ minHeight: 36 }}>
+      <MenuItem
+        onClick={() => {
+          onEdit();
+          onClose();
+        }}
+        sx={{ minHeight: 36 }}
+      >
         <ListItemIcon>
           <PaletteIcon fontSize="small" />
         </ListItemIcon>
@@ -79,7 +93,13 @@ export function StatusMenu({
         <ListItemText>Move right</ListItemText>
       </MenuItem>
       <Divider />
-      <MenuItem onClick={onClose} sx={{ minHeight: 36, color: 'error.main' }}>
+      <MenuItem
+        onClick={() => {
+          onDelete();
+          onClose();
+        }}
+        sx={{ minHeight: 36, color: 'error.main' }}
+      >
         <ListItemIcon sx={{ color: 'error.main' }}>
           <DeleteIcon fontSize="small" />
         </ListItemIcon>

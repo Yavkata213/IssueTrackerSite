@@ -7,6 +7,7 @@ import type {
   Attachment,
   IssueComment,
   IssueDetailData,
+  IssueListItem,
   IssuePatch,
   Priority,
   User,
@@ -16,8 +17,17 @@ import { LIMITS } from '../utils/limits';
 import { PERMISSION } from '../utils/permissions';
 import { checkRichText, collectImageIds } from '../utils/richText';
 import { ApiError } from './errors';
-import { currentUserId } from './session';
-import { cleanText, clone, findSectionByKey, permissionsOf, requirePermission, requireSection } from './internal';
+import { serverRequest, serverRequestOrNull } from './serverSession';
+import { currentUserId, isServerSession } from './session';
+import {
+  cleanText,
+  clone,
+  findSectionByKey,
+  permissionsOf,
+  recordAudit,
+  requirePermission,
+  requireSection,
+} from './internal';
 import { categories, issueRecords, sectionMembers, statuses, users } from './mockData';
 import type { IssueRecord } from './mockData';
 import { assignmentEvents, attachmentRecords, commentRecords } from './mockIssueData';
@@ -151,6 +161,12 @@ async function buildDetail(workspaceId: string, record: IssueRecord): Promise<Is
  * Returns `null` when there is no such issue. An old section key still finds the issue.
  */
 export async function getIssueDetail(workspaceId: string, issueKey: string): Promise<IssueDetailData | null> {
+  if (isServerSession()) {
+    return serverRequestOrNull<IssueDetailData>({
+      method: 'get',
+      url: `/workspaces/${workspaceId}/issues/by-key/${encodeURIComponent(issueKey)}`,
+    });
+  }
   const match = ISSUE_KEY.exec(issueKey);
   if (!match) return null;
   const section = findSectionByKey(workspaceId, match[1]);
@@ -179,6 +195,13 @@ export async function updateIssue(
   issueId: string,
   patch: IssuePatch,
 ): Promise<IssueDetailData> {
+  if (isServerSession()) {
+    return serverRequest<IssueDetailData>({
+      method: 'patch',
+      url: `/workspaces/${workspaceId}/sections/${sectionId}/issues/${issueId}`,
+      data: patch,
+    });
+  }
   requireSection(workspaceId, sectionId);
   const record = findRecord(workspaceId, sectionId, issueId);
   const { issue } = record;
@@ -311,6 +334,12 @@ export async function setIssueCompleted(
   issueId: string,
   completed: boolean,
 ): Promise<IssueDetailData> {
+  if (isServerSession()) {
+    return serverRequest<IssueDetailData>({
+      method: completed ? 'put' : 'delete',
+      url: `/workspaces/${workspaceId}/sections/${sectionId}/issues/${issueId}/completion`,
+    });
+  }
   requireSection(workspaceId, sectionId);
   requirePermission(sectionId, PERMISSION.issueMove);
   const record = findRecord(workspaceId, sectionId, issueId);
@@ -418,4 +447,65 @@ export async function deleteAttachment(
   );
   if (index < 0) throw new ApiError('NOT_FOUND', 'File not found.');
   attachmentRecords.splice(index, 1);
+}
+
+// ---- Create ---------------------------------------------------------
+
+export interface CreateIssueInput {
+  /** The status the issue starts in: the column whose + was used. */
+  statusId: string;
+  title: string;
+}
+
+/**
+ * POST /workspaces/{workspaceId}/sections/{sectionId}/issues
+ * Needs `issue.create`. The issue gets the next number of the section and goes to the end of its column.
+ */
+export async function createIssue(
+  workspaceId: string,
+  sectionId: string,
+  input: CreateIssueInput,
+): Promise<IssueListItem> {
+  if (isServerSession()) {
+    return serverRequest<IssueListItem>({
+      method: 'post',
+      url: `/workspaces/${workspaceId}/sections/${sectionId}/issues`,
+      data: input,
+    });
+  }
+  requireSection(workspaceId, sectionId);
+  requirePermission(sectionId, PERMISSION.issueCreate);
+  const title = cleanText(input.title, 'Title', LIMITS.issueTitle, true, 'title');
+  if (!statuses.some((s) => s.id === input.statusId && s.sectionId === sectionId)) {
+    throw new ApiError('VALIDATION', 'Unknown status.', 'statusId');
+  }
+
+  const inSection = issueRecords.filter((r) => r.issue.sectionId === sectionId);
+  const inStatus = inSection.filter((r) => r.issue.statusId === input.statusId).map((r) => r.issue.boardPosition);
+  const now = new Date().toISOString();
+  const record: IssueRecord = {
+    issue: {
+      id: crypto.randomUUID(),
+      workspaceId,
+      sectionId,
+      number: Math.max(0, ...inSection.map((r) => r.issue.number)) + 1,
+      title,
+      description: null,
+      statusId: input.statusId,
+      priority: 'NONE',
+      effortHours: null,
+      dueDate: null,
+      boardPosition: (inStatus.length > 0 ? Math.max(...inStatus) : 0) + 1000,
+      createdBy: currentUserId(),
+      createdAt: now,
+      updatedAt: now,
+      completedAt: null,
+      completedBy: null,
+    },
+    categoryIds: [],
+    assigneeIds: [],
+  };
+  issueRecords.push(record);
+  recordAudit({ log: 'SECTION', workspaceId, sectionId, action: 'issue.created', targetType: 'ISSUE', targetId: record.issue.id });
+  return clone({ ...record.issue, categoryIds: [], assigneeIds: [] });
 }

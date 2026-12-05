@@ -22,5 +22,12 @@ export function checkPassword(password: string, own: { email?: string; name?: st
     return 'The password must not contain your name.';
   }
   if (/^(.)\1+$/.test(password)) return 'Choose a password that is harder to guess.';
+  if (!/\p{Lu}/u.test(password)) return 'Add at least one uppercase letter.';
+  if (!/\p{Ll}/u.test(password)) return 'Add at least one lowercase letter.';
+  if (!/\d/.test(password)) return 'Add at least one digit.';
+  if (!/[^\p{L}\p{N}]/u.test(password)) return 'Add at least one special symbol, such as ! or -.';
   return null;
 }
+
+/** What a new password needs, for the helper text under the field. */
+export const PASSWORD_HINT = `At least ${LIMITS.passwordMin} characters, with upper and lower case letters, a digit and a special symbol.`;

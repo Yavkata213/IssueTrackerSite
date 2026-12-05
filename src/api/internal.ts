@@ -46,11 +46,14 @@ export function findSectionByKey(workspaceId: string, key: string): Section | un
 }
 
 /**
- * Whether the current user sees the section: they hold `workspace.sections.view`, or they are a member
- * whose section role has `section.view`.
+ * Whether the current user sees the section: they hold `workspace.sections.view`, or they have any role
+ * in the section.
  */
 export function canViewSection(section: Section): boolean {
-  return permissionsOf(section.id).includes(PERMISSION.sectionView);
+  return (
+    workspacePermissionsOf(section.workspaceId).includes(PERMISSION.workspaceSectionsView) ||
+    currentMembership(section.id) !== undefined
+  );
 }
 
 /** The workspace, only if the current user is an active member of it. */
@@ -105,7 +108,7 @@ const SECTION_CONFIGURATION: PermissionKey[] = [
 
 /**
  * Permission keys the current user has in the section; empty when they cannot see it.
- * - They see it with `workspace.sections.view` (workspace role) or with a section role that has `section.view`.
+ * - They see it with `workspace.sections.view` (workspace role) or with any role in the section.
  * - A section role gives its own permissions. Without one, they have those of the section's default role.
  * - `workspace.sections.edit` adds the configuration permissions, so a section nobody has a role in yet
  *   can still be set up.
@@ -118,13 +121,11 @@ export function permissionsOf(sectionId: string): string[] {
   const membership = currentMembership(sectionId);
   const ownRole = membership ? (rolePermissionKeys[membership.roleId] ?? []) : [];
 
-  const sees =
-    workspacePermissions.includes(PERMISSION.workspaceSectionsView) || ownRole.includes(PERMISSION.sectionView);
-  if (!sees) return [];
+  if (!canViewSection(section)) return [];
 
   const granted = membership ? ownRole : (rolePermissionKeys[section.defaultRoleId ?? ''] ?? []);
   const configuration = workspacePermissions.includes(PERMISSION.workspaceSectionsEdit) ? SECTION_CONFIGURATION : [];
-  return [...new Set<string>([PERMISSION.sectionView, ...granted, ...configuration])];
+  return [...new Set<string>([...granted, ...configuration])];
 }
 
 export function requirePermission(sectionId: string, key: PermissionKey): void {

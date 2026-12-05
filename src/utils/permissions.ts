@@ -2,7 +2,6 @@
 // (`permissions.key` in docs/schema.sql). The catalog itself comes from the API.
 export const PERMISSION = {
   /** Implied by every other section permission. */
-  sectionView: 'section.view',
   issueCreate: 'issue.create',
   issueEdit: 'issue.edit',
   issueComment: 'issue.comment',
@@ -59,7 +58,6 @@ export function hasPermission(granted: readonly string[], key: PermissionKey): b
 const IMPLIED: Record<string, (key: string) => boolean> = {
   [PERMISSION.workspaceMembersView]: (key) => key.startsWith('workspace.members.'),
   [PERMISSION.workspaceSectionsView]: (key) => key.startsWith('workspace.sections.'),
-  [PERMISSION.sectionView]: (key) => key.startsWith('issue.') || key.startsWith('section.'),
 };
 
 /** Keys that are on only because another enabled permission implies them. */

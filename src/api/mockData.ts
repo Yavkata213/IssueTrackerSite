@@ -121,7 +121,6 @@ function permission(
 
 /** The permission catalog of section roles (the backend seeds the same list, in this order). */
 export const permissionCatalog: Permission[] = [
-  permission(PERMISSION.sectionView, 'View the section', 'Access', 'See the section, its board and its issues. Implied by every other section permission.'),
   permission(PERMISSION.issueCreate, 'Create issues', 'Issues', 'Create new issues in the section.'),
   permission(PERMISSION.issueEdit, 'Edit issues', 'Issues', 'Edit issue title, description and priority.'),
   permission(PERMISSION.issueComment, 'Comment on issues', 'Issues', 'Add comments to issues.'),
@@ -266,7 +265,6 @@ export function createDefaultRoles(workspaceId: string): { ownerRoleId: string; 
 export function createDefaultSectionRoles(workspaceId: string, sectionId: string): void {
   roles.push(role(workspaceId, sectionId, 'Member', 'Everyone who can see the section has these permissions until they get another role.', true));
   rolePermissionKeys[sectionRoleId(sectionId, 'Member')] = [
-    PERMISSION.sectionView,
     PERMISSION.issueCreate,
     PERMISSION.issueComment,
     PERMISSION.issueMove,
@@ -294,8 +292,8 @@ for (const demoSection of sections) {
     role(workspaceId, id, 'Viewer', 'Can view the section and its issues.', false),
   );
   rolePermissionKeys[sectionRoleId(id, 'Admin')] = [...ALL_PERMISSION_KEYS];
-  rolePermissionKeys[sectionRoleId(id, 'Agent')] = [...ISSUE_PERMISSION_KEYS, PERMISSION.sectionView, PERMISSION.categoriesManage];
-  rolePermissionKeys[sectionRoleId(id, 'Viewer')] = [PERMISSION.sectionView];
+  rolePermissionKeys[sectionRoleId(id, 'Agent')] = [...ISSUE_PERMISSION_KEYS, PERMISSION.categoriesManage];
+  rolePermissionKeys[sectionRoleId(id, 'Viewer')] = [];
 }
 
 export interface WorkspaceMemberRecord {
@@ -401,20 +399,19 @@ function status(
   name: string,
   color: string,
   position: number,
-  isDefault = false,
 ): Status {
   const workspaceId = sections.find((s) => s.id === sectionId)?.workspaceId ?? '';
-  return { id, workspaceId, sectionId, name, color, position, isDefault };
+  return { id, workspaceId, sectionId, name, color, position };
 }
 
 const defaultStatuses = (sectionId: string): Status[] => [
-  status(`${sectionId}-todo`, sectionId, 'To do', '#0288D1', 0, true),
+  status(`${sectionId}-todo`, sectionId, 'To do', '#0288D1', 0),
   status(`${sectionId}-progress`, sectionId, 'In progress', '#ED6C02', 1),
   status(`${sectionId}-done`, sectionId, 'Done', '#2E7D32', 2),
 ];
 
 export const statuses: Status[] = [
-  status('st-it-todo', 'sec-it', 'To do', '#0288D1', 0, true),
+  status('st-it-todo', 'sec-it', 'To do', '#0288D1', 0),
   status('st-it-progress', 'sec-it', 'In progress', '#ED6C02', 1),
   status('st-it-review', 'sec-it', 'In review', '#9C27B0', 2),
   status('st-it-done', 'sec-it', 'Done', '#2E7D32', 3),

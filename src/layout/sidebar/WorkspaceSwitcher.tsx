@@ -4,7 +4,7 @@ import ButtonBase from '@mui/material/ButtonBase';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import Typography from '@mui/material/Typography';
-import { useState } from 'react';
+import { startTransition, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { paths } from '../../app/paths';
 import { useWorkspace } from '../../app/workspaceContext';
@@ -58,8 +58,10 @@ export function WorkspaceSwitcher() {
             onClick={() => {
               setAnchor(null);
               if (item.id !== workspace.id) {
-                selectWorkspace(item.id);
+                // The router updates in a transition; switching in one too makes both commit together, so the
+                // page of the old route never asks the new workspace for a section it does not have.
                 navigate(paths.home);
+                startTransition(() => selectWorkspace(item.id));
               }
             }}
             sx={{ gap: 1.5 }}

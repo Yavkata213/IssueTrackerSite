@@ -85,7 +85,7 @@ Put these in one MUI theme. Do not hard-code colours in components.
 
 **Access control**
 - Roles: workspace roles (global in the workspace) and section roles (every section has its own set), each granting permissions from a fixed catalog that groups them by category. Hide or disable UI the user's permissions do not allow, but treat the backend as the real enforcement.
-- A new workspace has the roles Owner and Member and no section. A person sees a section with `workspace.sections.view` (workspace role) or with a section role that has `section.view`. Without a section role they have the permissions of the section's default Member role; an explicit section role replaces them. `workspace.sections.edit` allows configuring every section (not issue work).
+- A new workspace has the roles Owner and Member and no section. A person sees a section with `workspace.sections.view` (workspace role) or with any role in the section. Without a section role they have the permissions of the section's default Member role; an explicit section role replaces them. `workspace.sections.edit` allows configuring every section (not issue work).
 
 ## Backend
 

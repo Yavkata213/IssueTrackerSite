@@ -7,8 +7,7 @@ import type { FormEvent } from 'react';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, checkPasswordResetLink, getErrorMessage, resetPassword } from '../../api';
 import { paths } from '../../app/paths';
-import { checkPassword } from '../../utils/accounts';
-import { LIMITS } from '../../utils/limits';
+import { checkPassword, PASSWORD_HINT } from '../../utils/accounts';
 import { AuthLayout } from '../../components/common';
 import { PasswordField } from './PasswordField';
 
@@ -79,7 +78,7 @@ export function ResetPasswordPage() {
   };
 
   return (
-    <AuthLayout title="Choose a new password" subtitle={`Use at least ${LIMITS.passwordMin} characters.`} footer={back}>
+    <AuthLayout title="Choose a new password" subtitle={PASSWORD_HINT} footer={back}>
       <Box component="form" onSubmit={submit} noValidate sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {error && (
           <Alert severity="error" role="alert">

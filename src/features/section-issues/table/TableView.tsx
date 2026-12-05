@@ -15,6 +15,7 @@ import {
 } from '../../../components/common';
 import { SCROLLBAR_SIZE, thinScrollbar } from '../../../theme';
 import type { Category, IssueListItem, Status, User } from '../../../types';
+import { formatEffort } from '../../../utils/effort';
 import { formatIssueId } from '../filters';
 
 // ID | Title | Category | Priority | Assignee | Due date | Effort
@@ -166,7 +167,7 @@ export function TableView({ sectionKey, statuses, issues, categoriesById, usersB
                       {issue.dueDate || issue.completedAt ? <DueDateLabel issue={issue} /> : <Empty />}
                     </Typography>
                     <Typography variant="body2" component="div">
-                      {issue.effortHours !== null ? `${issue.effortHours} h` : <Empty />}
+                      {issue.effortHours !== null ? formatEffort(issue.effortHours) : <Empty />}
                     </Typography>
                   </Row>
                 ))}

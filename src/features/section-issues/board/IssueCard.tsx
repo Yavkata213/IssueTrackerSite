@@ -9,6 +9,7 @@ import {
   PriorityChip,
 } from '../../../components/common';
 import type { Category, IssueListItem, User } from '../../../types';
+import { formatEffort } from '../../../utils/effort';
 
 interface IssueCardProps {
   issue: IssueListItem;
@@ -47,7 +48,7 @@ export function IssueCard({ issue, issueKey, categories, assignees }: IssueCardP
               size="small"
               variant="outlined"
               icon={<AccessTimeIcon sx={{ fontSize: '12px !important' }} />}
-              label={`${issue.effortHours} h`}
+              label={formatEffort(issue.effortHours)}
               sx={{
                 height: 22,
                 borderRadius: '11px',

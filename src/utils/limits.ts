@@ -1,6 +1,7 @@
 // Input limits. The forms use them for `maxLength` and the API validates them again.
 export const LIMITS = {
   sectionName: 60,
+  statusName: 40,
   sectionDescription: 280,
   roleName: 40,
   roleDescription: 200,

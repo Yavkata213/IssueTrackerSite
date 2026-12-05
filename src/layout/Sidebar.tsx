@@ -20,13 +20,14 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { useMatch } from 'react-router-dom';
+import { useMatch, useNavigate } from 'react-router-dom';
 import { paths, routePatterns } from '../app/paths';
 import { useAuth } from '../app/authContext';
 import { useWorkspace } from '../app/workspaceContext';
 import { CountBadge, SectionIcon, UserAvatar, useThemeModeItems } from '../components/common';
 import type { SidebarSection } from '../types';
 import { hasPermission, PERMISSION } from '../utils/permissions';
+import { CreateSectionDialog } from './sidebar/CreateSectionDialog';
 import { JumpTo } from './sidebar/JumpTo';
 import { NavItem } from './sidebar/NavItem';
 import { WorkspaceSwitcher } from './sidebar/WorkspaceSwitcher';
@@ -79,7 +80,9 @@ function SectionNavItem({ section }: { section: SidebarSection }) {
 }
 
 export function Sidebar() {
-  const { currentUser, workspace, sections, unreadCount } = useWorkspace();
+  const { currentUser, workspace, sections, unreadCount, reloadSections } = useWorkspace();
+  const navigate = useNavigate();
+  const [creatingSection, setCreatingSection] = useState(false);
   const { toggleSidebar } = useShell();
   const [filter, setFilter] = useState('');
   const [userMenu, setUserMenu] = useState<HTMLElement | null>(null);
@@ -91,6 +94,7 @@ export function Sidebar() {
   const issueMatch = useMatch({ path: routePatterns.issue });
   // Hidden without the permission; the backend refuses the requests anyway.
   const canOpenWorkspaceSettings = hasPermission(workspace.permissions, PERMISSION.workspaceSettingsEdit);
+  const canCreateSection = hasPermission(workspace.permissions, PERMISSION.workspaceSectionsCreate);
 
   const query = filter.trim().toLowerCase();
   const visible = sections.filter((s) => s.name.toLowerCase().includes(query));
@@ -156,9 +160,11 @@ export function Sidebar() {
         <Box sx={{ mt: 1.5 }}>
           <GroupLabel
             action={
-              <IconButton size="small" aria-label="Add section" sx={{ mr: 0.5 }}>
-                <AddIcon />
-              </IconButton>
+              canCreateSection && (
+                <IconButton size="small" aria-label="Add section" sx={{ mr: 0.5 }} onClick={() => setCreatingSection(true)}>
+                  <AddIcon />
+                </IconButton>
+              )
             }
           >
             Sections
@@ -249,6 +255,18 @@ export function Sidebar() {
           </MenuItem>
         </Menu>
       </Box>
+      {creatingSection && (
+        <CreateSectionDialog
+          open
+          workspaceId={workspace.id}
+          onClose={() => setCreatingSection(false)}
+          onCreated={(section) => {
+            setCreatingSection(false);
+            reloadSections();
+            navigate(paths.section(section.key));
+          }}
+        />
+      )}
     </Box>
   );
 }

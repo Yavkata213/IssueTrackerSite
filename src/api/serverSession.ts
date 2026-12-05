@@ -89,3 +89,13 @@ export async function serverRequest<T = void>(config: AxiosRequestConfig): Promi
 export function fetchServerUser(): Promise<User> {
   return serverRequest<User>({ method: 'get', url: '/me' });
 }
+
+/** Like {@link serverRequest}, but a 404 gives `null`: the pages show "not found" for a missing section or issue. */
+export async function serverRequestOrNull<T>(config: AxiosRequestConfig): Promise<T | null> {
+  try {
+    return await serverRequest<T>(config);
+  } catch (failure) {
+    if (failure instanceof ApiError && failure.code === 'NOT_FOUND') return null;
+    throw failure;
+  }
+}

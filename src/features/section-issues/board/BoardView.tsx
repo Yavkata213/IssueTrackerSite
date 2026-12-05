@@ -27,6 +27,7 @@ import {
 } from '@dnd-kit/sortable';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
+import Typography from '@mui/material/Typography';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { thinScrollbar } from '../../../theme';
 import type { Category, IssueListItem, Status, User } from '../../../types';
@@ -63,6 +64,15 @@ interface BoardViewProps {
   onOpenIssue: (issueId: string) => void;
   /** Called with the full new column order. */
   onReorderStatuses: (orderedStatusIds: string[]) => void;
+  /** Permission `issue.create`: the + button of a column opens a card for the title. */
+  canCreateIssues: boolean;
+  /** Permission `section.statuses.manage`: column menu and the "Add status" column. */
+  canManageStatuses: boolean;
+  /** Rejects when the server refuses; the page shows the error. */
+  onCreateIssue: (statusId: string, title: string) => Promise<void>;
+  onAddStatus: () => void;
+  onEditStatus: (status: Status) => void;
+  onDeleteStatus: (status: Status) => void;
 }
 
 function buildItems(statuses: Status[], issues: IssueListItem[]): ItemsByStatus {
@@ -99,6 +109,12 @@ export function BoardView({
   onMoveIssue,
   onOpenIssue,
   onReorderStatuses,
+  canCreateIssues,
+  canManageStatuses,
+  onCreateIssue,
+  onAddStatus,
+  onEditStatus,
+  onDeleteStatus,
 }: BoardViewProps) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -277,6 +293,9 @@ export function BoardView({
                 canMoveRight={canReorderStatuses && index < statuses.length - 1}
                 onMoveLeft={() => moveStatus(status.id, -1)}
                 onMoveRight={() => moveStatus(status.id, 1)}
+                onCreateIssue={canCreateIssues ? (title) => onCreateIssue(status.id, title) : undefined}
+                onEdit={canManageStatuses ? () => onEditStatus(status) : undefined}
+                onDelete={canManageStatuses ? () => onDeleteStatus(status) : undefined}
               >
                 <SortableContext items={ids} strategy={verticalListSortingStrategy}>
                   {ids.map((id) => {
@@ -292,25 +311,33 @@ export function BoardView({
             );
           })}
         </SortableContext>
-        <ButtonBase
-          sx={{
-            width: COLUMN_WIDTH,
-            height: 'calc(100% - 0px)',
-            flexShrink: 0,
-            alignItems: 'flex-start',
-            justifyContent: 'flex-start',
-            p: '12px 16px',
-            gap: 1,
-            color: 'primary.main',
-            fontSize: 14,
-            border: '1px dashed',
-            borderColor: 'text.disabled',
-            borderRadius: 2,
-          }}
-        >
-          <AddIcon />
-          Add status
-        </ButtonBase>
+        {canManageStatuses && (
+          <ButtonBase
+            onClick={onAddStatus}
+            sx={{
+              width: COLUMN_WIDTH,
+              height: 'calc(100% - 0px)',
+              flexShrink: 0,
+              alignItems: 'flex-start',
+              justifyContent: 'flex-start',
+              p: '12px 16px',
+              gap: 1,
+              color: 'primary.main',
+              fontSize: 14,
+              border: '1px dashed',
+              borderColor: 'text.disabled',
+              borderRadius: 2,
+            }}
+          >
+            <AddIcon />
+            Add status
+          </ButtonBase>
+        )}
+        {statuses.length === 0 && !canManageStatuses && (
+          <Typography color="text.secondary" sx={{ p: 1 }}>
+            No statuses yet.
+          </Typography>
+        )}
       </Box>
       <DragOverlay>
         {activeIssue ? (

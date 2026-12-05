@@ -19,6 +19,7 @@ import { StatusDot, UserAvatar } from '../../../components/common';
 import { fieldHeight } from '../../../components/settings';
 import type { IssueDetailData, IssuePatch, Priority } from '../../../types';
 import { safeColor } from '../../../utils/colors';
+import { DAYS_PER_WEEK, formatEffort, HOURS_PER_DAY, parseEffort } from '../../../utils/effort';
 import { LIMITS } from '../../../utils/limits';
 import { shortName } from '../../../utils/names';
 import { hasPermission, PERMISSION } from '../../../utils/permissions';
@@ -90,20 +91,22 @@ export function FieldsColumn({ detail, patch }: FieldsColumnProps) {
   const assignedUsers = detail.assignableUsers.filter((u) => detail.assigneeIds.includes(u.id));
   const priorityColor = issue.priority === 'NONE' ? palette.grey[500] : palette.priority[issue.priority];
 
-  // Effort: shown as "8 h"; while it is edited it is the bare number.
+  // Effort: shown as weeks, days and hours ("1w 1d 4h"); typed the same way, or as a bare number of hours.
   const [effortDraft, setEffortDraft] = useState<string | null>(null);
   const [effortError, setEffortError] = useState<string | undefined>();
-  const effortShown = effortDraft ?? (issue.effortHours === null ? '' : `${issue.effortHours} h`);
+  const effortText = issue.effortHours === null ? '' : formatEffort(issue.effortHours);
+  const effortShown = effortDraft ?? effortText;
 
   const commitEffort = () => {
     if (effortDraft === null) return;
-    const text = effortDraft.trim().replace(',', '.');
-    if (text === '') {
+    if (effortDraft.trim() === '') {
       if (issue.effortHours !== null) patch({ effortHours: null });
     } else {
-      const hours = Number(text);
-      if (!Number.isFinite(hours) || hours < 0 || hours > LIMITS.effortHoursMax) {
-        setEffortError(`Enter hours between 0 and ${LIMITS.effortHoursMax}.`);
+      const hours = parseEffort(effortDraft);
+      if (hours === null || hours > LIMITS.effortHoursMax) {
+        setEffortError(
+          `Enter an effort like 6h, 2d or 1w 3d, up to ${formatEffort(LIMITS.effortHoursMax)} (1d = ${HOURS_PER_DAY}h, 1w = ${DAYS_PER_WEEK}d).`,
+        );
         return;
       }
       if (hours !== issue.effortHours) patch({ effortHours: hours });
@@ -259,13 +262,13 @@ export function FieldsColumn({ detail, patch }: FieldsColumnProps) {
           error={effortError !== undefined}
           helperText={effortError}
           placeholder="Not estimated"
-          onFocus={() => setEffortDraft(issue.effortHours === null ? '' : String(issue.effortHours))}
+          onFocus={() => setEffortDraft(effortText)}
           onChange={(event) => setEffortDraft(event.target.value)}
           onBlur={commitEffort}
           onKeyDown={(event) => {
             if (event.key === 'Enter') event.currentTarget.querySelector('input')?.blur();
           }}
-          slotProps={{ htmlInput: { inputMode: 'decimal', maxLength: 7 } }}
+          slotProps={{ htmlInput: { maxLength: 20 } }}
         />
       </Field>
 

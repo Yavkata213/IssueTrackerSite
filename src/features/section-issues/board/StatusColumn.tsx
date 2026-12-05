@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import { CountBadge, StatusDot } from '../../../components/common';
 import { thinScrollbar } from '../../../theme';
 import type { Status } from '../../../types';
+import { NewIssueCard } from './NewIssueCard';
 import { StatusMenu } from './StatusMenu';
 
 export const COLUMN_WIDTH = 340;
@@ -24,6 +25,11 @@ interface StatusColumnProps {
   canMoveRight: boolean;
   onMoveLeft: () => void;
   onMoveRight: () => void;
+  /** Creates an issue with this title in the column; without it (no `issue.create`) there is no + button. */
+  onCreateIssue?: (title: string) => Promise<void>;
+  /** Opens the name and colour dialog; without it (no `section.statuses.manage`) there is no column menu. */
+  onEdit?: () => void;
+  onDelete?: () => void;
   /** Replaces the grip in the header; the sortable wrapper passes the real drag handle. */
   dragHandle?: ReactNode;
   children: ReactNode;
@@ -37,10 +43,14 @@ export function StatusColumn({
   canMoveRight,
   onMoveLeft,
   onMoveRight,
+  onCreateIssue,
+  onEdit,
+  onDelete,
   dragHandle,
   children,
 }: StatusColumnProps) {
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const [adding, setAdding] = useState(false);
 
   return (
     <Box
@@ -63,28 +73,41 @@ export function StatusColumn({
         <CountBadge count={count} sx={{ ml: '3px' }} />
         <Box sx={{ flex: 1 }} />
         <Box sx={{ display: 'flex' }}>
-        <IconButton size="small" aria-label={`Add issue to ${status.name}`} sx={{ p: '1px' }}>
-          <AddIcon />
-        </IconButton>
-        <IconButton
-          size="small"
-          aria-label={`${status.name} column menu`}
-          aria-haspopup="menu"
-          onClick={(event) => setMenuAnchor(event.currentTarget)}
-          sx={{ p: '1px' }}
-        >
-          <MoreVertIcon />
-        </IconButton>
+        {onCreateIssue && (
+          <IconButton
+            size="small"
+            aria-label={`Add issue to ${status.name}`}
+            onClick={() => setAdding(true)}
+            sx={{ p: '1px' }}
+          >
+            <AddIcon />
+          </IconButton>
+        )}
+        {onEdit && onDelete && (
+          <IconButton
+            size="small"
+            aria-label={`${status.name} column menu`}
+            aria-haspopup="menu"
+            onClick={(event) => setMenuAnchor(event.currentTarget)}
+            sx={{ p: '1px' }}
+          >
+            <MoreVertIcon />
+          </IconButton>
+        )}
         </Box>
       </Box>
-      <StatusMenu
-        anchorEl={menuAnchor}
-        onClose={() => setMenuAnchor(null)}
-        canMoveLeft={canMoveLeft}
-        canMoveRight={canMoveRight}
-        onMoveLeft={onMoveLeft}
-        onMoveRight={onMoveRight}
-      />
+      {onEdit && onDelete && (
+        <StatusMenu
+          anchorEl={menuAnchor}
+          onClose={() => setMenuAnchor(null)}
+          canMoveLeft={canMoveLeft}
+          canMoveRight={canMoveRight}
+          onMoveLeft={onMoveLeft}
+          onMoveRight={onMoveRight}
+          onEdit={onEdit}
+          onDelete={onDelete}
+        />
+      )}
       <Box
         sx={[
           {
@@ -104,6 +127,9 @@ export function StatusColumn({
         ]}
       >
         {children}
+        {adding && onCreateIssue && (
+          <NewIssueCard onCreate={onCreateIssue} onDone={() => setAdding(false)} />
+        )}
       </Box>
     </Box>
   );

@@ -11,7 +11,7 @@
 import type { SectionBoardData, SidebarSection, Status, User, WorkspaceSummary } from '../types';
 import { PERMISSION } from '../utils/permissions';
 import { ApiError } from './errors';
-import { fetchServerUser, serverRequest } from './serverSession';
+import { fetchServerUser, serverRequest, serverRequestOrNull } from './serverSession';
 import { currentUserId, isServerSession } from './session';
 import {
   canViewSection,
@@ -65,10 +65,11 @@ export async function listWorkspaces(): Promise<WorkspaceSummary[]> {
 
 /**
  * GET /workspaces/{workspaceId}/sections: the sections the user can see (all of them with
- * `workspace.sections.view`, otherwise those where their section role has `section.view`), with pin
+ * `workspace.sections.view`, otherwise those where they have a role), with pin
  * state and role. The role is the user's own, or the section's default role when they have none.
  */
 export async function listSidebarSections(workspaceId: string): Promise<SidebarSection[]> {
+  if (isServerSession()) return serverRequest<SidebarSection[]>({ method: 'get', url: `/workspaces/${workspaceId}/sections` });
   const pinned = pinnedSectionIds[workspaceId] ?? [];
   return clone(
     sections
@@ -87,6 +88,9 @@ export async function setSectionPinned(
   sectionId: string,
   pinned: boolean,
 ): Promise<void> {
+  if (isServerSession()) {
+    return serverRequest({ method: pinned ? 'put' : 'delete', url: `/workspaces/${workspaceId}/sections/${sectionId}/pin` });
+  }
   requireSection(workspaceId, sectionId);
   const current = pinnedSectionIds[workspaceId] ?? [];
   const without = current.filter((id) => id !== sectionId);
@@ -106,6 +110,12 @@ export async function getSectionBoard(
   workspaceId: string,
   sectionKey: string,
 ): Promise<SectionBoardData | null> {
+  if (isServerSession()) {
+    return serverRequestOrNull<SectionBoardData>({
+      method: 'get',
+      url: `/workspaces/${workspaceId}/sections/by-key/${encodeURIComponent(sectionKey)}/board`,
+    });
+  }
   const section = findSectionByKey(workspaceId, sectionKey);
   if (!section) return null;
 
@@ -145,6 +155,13 @@ export async function moveIssue(
   issueId: string,
   input: MoveIssueInput,
 ): Promise<void> {
+  if (isServerSession()) {
+    return serverRequest({
+      method: 'patch',
+      url: `/workspaces/${workspaceId}/sections/${sectionId}/issues/${issueId}/board-position`,
+      data: input,
+    });
+  }
   requireSection(workspaceId, sectionId);
   requirePermission(sectionId, PERMISSION.issueMove);
 
@@ -175,6 +192,13 @@ export async function reorderStatuses(
   sectionId: string,
   orderedStatusIds: string[],
 ): Promise<Status[]> {
+  if (isServerSession()) {
+    return serverRequest<Status[]>({
+      method: 'put',
+      url: `/workspaces/${workspaceId}/sections/${sectionId}/statuses/order`,
+      data: { orderedStatusIds },
+    });
+  }
   requireSection(workspaceId, sectionId);
   requirePermission(sectionId, PERMISSION.statusesManage);
 

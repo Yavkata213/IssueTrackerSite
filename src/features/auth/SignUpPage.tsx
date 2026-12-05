@@ -10,7 +10,7 @@ import { ApiError, getErrorMessage, resendVerificationEmail, signUp } from '../.
 import { useAuth } from '../../app/authContext';
 import { paths } from '../../app/paths';
 import { AuthLayout } from '../../components/common';
-import { checkPassword, isValidEmail } from '../../utils/accounts';
+import { checkPassword, isValidEmail, PASSWORD_HINT } from '../../utils/accounts';
 import { LIMITS } from '../../utils/limits';
 import { PasswordField } from './PasswordField';
 
@@ -129,7 +129,7 @@ export function SignUpPage() {
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           error={errors.password !== undefined}
-          helperText={errors.password ?? `At least ${LIMITS.passwordMin} characters.`}
+          helperText={errors.password ?? PASSWORD_HINT}
         />
         <PasswordField label="Repeat the password" autoComplete="new-password" value={again} onChange={(event) => setAgain(event.target.value)} />
         <Button type="submit" variant="contained" size="large" disabled={busy} sx={{ height: 44, fontWeight: 500 }}>

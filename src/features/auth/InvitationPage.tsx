@@ -17,7 +17,7 @@ import { useAuth } from '../../app/authContext';
 import { paths } from '../../app/paths';
 import { WorkspaceLogo } from '../../components/common';
 import type { InvitationPreview } from '../../types';
-import { checkPassword, normalizeEmail } from '../../utils/accounts';
+import { checkPassword, normalizeEmail, PASSWORD_HINT } from '../../utils/accounts';
 import { LIMITS } from '../../utils/limits';
 import { AuthLayout } from '../../components/common';
 import { PasswordField } from './PasswordField';
@@ -207,7 +207,7 @@ function CreateAccountStep({ token, email, onCreated }: { token: string; email: 
         value={password}
         onChange={(event) => setPassword(event.target.value)}
         error={errors.password !== undefined}
-        helperText={errors.password ?? `At least ${LIMITS.passwordMin} characters.`}
+        helperText={errors.password ?? PASSWORD_HINT}
       />
       <PasswordField label="Repeat the password" autoComplete="new-password" value={again} onChange={(event) => setAgain(event.target.value)} />
       <Button type="submit" variant="contained" size="large" disabled={busy} sx={{ height: 44, fontWeight: 500 }}>
