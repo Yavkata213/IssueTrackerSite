@@ -13,6 +13,7 @@ export const LIMITS = {
   /** Workspace logo upload: PNG or JPG, up to 2 MB. */
   logoBytes: 2 * 1024 * 1024,
   logoMinPixels: 128,
+  logoMaxPixels: 4096,
   memberSearch: 100,
   userName: 80,
   email: 254,

@@ -37,9 +37,20 @@ function isErrorBody(body: unknown): body is ErrorBody {
   );
 }
 
+/** The body of a failed answer. A file is requested as a Blob, so its error body arrives as a Blob too. */
+async function errorBodyOf(failure: unknown): Promise<unknown> {
+  const data: unknown = isAxiosError(failure) ? failure.response?.data : undefined;
+  if (!(data instanceof Blob)) return data;
+  try {
+    return JSON.parse(await data.text());
+  } catch {
+    return undefined;
+  }
+}
+
 /** Every failure becomes an ApiError, so pages treat the server like the mock. */
-function toApiError(failure: unknown): ApiError {
-  const body: unknown = isAxiosError(failure) ? failure.response?.data : undefined;
+async function toApiError(failure: unknown): Promise<ApiError> {
+  const body = await errorBodyOf(failure);
   if (!isErrorBody(body)) return new ApiError('UNAVAILABLE', UNREACHABLE);
   const field = typeof body.field === 'string' ? body.field : undefined;
   return new ApiError(ERROR_CODES[body.code] ?? 'UNAVAILABLE', body.message, field);
@@ -50,6 +61,6 @@ export async function request<T = void>(config: AxiosRequestConfig): Promise<T> 
     const response = await client.request<T>(config);
     return response.data;
   } catch (failure) {
-    throw toApiError(failure);
+    throw await toApiError(failure);
   }
 }

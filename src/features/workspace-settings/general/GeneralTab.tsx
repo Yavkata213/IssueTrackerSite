@@ -56,7 +56,7 @@ function validate(draft: GeneralDraft): FieldErrors {
   return errors;
 }
 
-/** Checks what the API cannot see before the upload: a square image of at least 128 x 128 px. */
+/** Checks what the API cannot see before the upload: a square image of 128 to 4096 px. */
 async function checkLogoFile(file: File): Promise<string | null> {
   if (file.type !== 'image/png' && file.type !== 'image/jpeg') return 'The logo must be a PNG or JPG image.';
   if (file.size > LIMITS.logoBytes) return 'The logo must be at most 2 MB.';
@@ -66,6 +66,7 @@ async function checkLogoFile(file: File): Promise<string | null> {
     bitmap.close();
     if (width !== height) return 'The logo must be square.';
     if (width < LIMITS.logoMinPixels) return `The logo must be at least ${LIMITS.logoMinPixels} × ${LIMITS.logoMinPixels} px.`;
+    if (width > LIMITS.logoMaxPixels) return `The logo must be at most ${LIMITS.logoMaxPixels} × ${LIMITS.logoMaxPixels} px.`;
     return null;
   } catch {
     return 'This file could not be read as an image.';
@@ -206,7 +207,7 @@ export function GeneralTab({ workspace, roles, canEdit, onSaved, onNotice }: Gen
                   </Button>
                 </Box>
                 <Typography variant="caption" color={logoError ? 'error' : 'text.secondary'} component="div" sx={{ mt: '7px' }} role={logoError ? 'alert' : undefined}>
-                  {logoError ?? 'PNG or JPG, square, at least 128 × 128 px, up to 2 MB.'}
+                  {logoError ?? 'PNG or JPG, square, 128 to 4096 px, up to 2 MB.'}
                 </Typography>
               </Box>
             </Box>

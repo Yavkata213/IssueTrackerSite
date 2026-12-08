@@ -3,9 +3,11 @@ import DownloadIcon from '@mui/icons-material/Download';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
+import { useState } from 'react';
+import { getErrorMessage } from '../../../api';
 import type { Attachment } from '../../../types';
 import { describeFile, formatFileSize } from '../../../utils/attachments';
-import { safeImageUrl } from '../../../utils/urls';
+import { saveAttachment } from './saveAttachment';
 
 const TONE_COLORS = {
   error: 'error.main',
@@ -20,13 +22,22 @@ interface AttachmentCardProps {
   /** Shows the remove button (needs `issue.edit`). */
   canRemove: boolean;
   onRemove: () => void;
+  /** The file could not be downloaded. */
+  onError: (message: string) => void;
 }
 
 /** A file of the issue: type badge, name, "1.2 MB · PDF document" and a download button. */
-export function AttachmentCard({ attachment, canRemove, onRemove }: AttachmentCardProps) {
+export function AttachmentCard({ attachment, canRemove, onRemove, onError }: AttachmentCardProps) {
   const kind = describeFile(attachment.contentType);
-  // The URL comes from the backend: only web or local object URLs are used as a link.
-  const href = safeImageUrl(attachment.downloadUrl);
+  const [downloading, setDownloading] = useState(false);
+
+  const download = () => {
+    setDownloading(true);
+    saveAttachment(attachment)
+      .catch((error: unknown) => onError(getErrorMessage(error)))
+      .finally(() => setDownloading(false));
+  };
+
   return (
     <Box
       sx={{
@@ -74,15 +85,7 @@ export function AttachmentCard({ attachment, canRemove, onRemove }: AttachmentCa
           <CloseIcon fontSize="small" />
         </IconButton>
       )}
-      <IconButton
-        size="small"
-        aria-label={`Download ${attachment.fileName}`}
-        component="a"
-        href={href}
-        download={attachment.fileName}
-        rel="noopener noreferrer"
-        disabled={href === undefined}
-      >
+      <IconButton size="small" aria-label={`Download ${attachment.fileName}`} onClick={download} disabled={downloading}>
         <DownloadIcon fontSize="small" />
       </IconButton>
     </Box>

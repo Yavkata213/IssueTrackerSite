@@ -15,6 +15,7 @@ import { isOverdue } from '../../utils/dates';
 import { hasPermission, PERMISSION } from '../../utils/permissions';
 import { isValidSectionKey } from '../../utils/sectionKey';
 import { IssuePanel } from '../issue/IssuePanel';
+import { useGatheredReload, useLiveSection } from '../live';
 import { BoardView } from './board/BoardView';
 import { StatusEditDialog } from './board/StatusEditDialog';
 import { EMPTY_FILTERS, filterIssues, formatIssueId } from './filters';
@@ -73,6 +74,18 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
   };
 
   const sectionId = data?.section.id;
+
+  // Other people's changes (not your own: the board already shows those) load the board again.
+  const reloadBoard = useGatheredReload(() => {
+    getSectionBoard(workspace.id, sectionKey)
+      .then((fresh) => {
+        if (fresh) setData(fresh);
+      })
+      .catch(() => undefined);
+  });
+  useLiveSection(workspace.id, sectionId, (event) => {
+    if (event.type === 'reconnected' || (event.type === 'change' && event.actorId !== currentUser.id)) reloadBoard();
+  });
 
   // The issue panel: `?issue=IT-142`. Only an issue of this section is opened.
   const issueParam = searchParams.get('issue');

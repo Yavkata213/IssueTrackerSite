@@ -18,6 +18,7 @@ import { CompleteButton } from './parts/CompleteButton';
 import { DescriptionCard } from './parts/DescriptionCard';
 import { FieldsColumn } from './parts/FieldsColumn';
 import { TitleInput } from './parts/TitleInput';
+import { ViewersStack } from './parts/ViewersStack';
 import { useIssueDetail } from './useIssueDetail';
 
 interface IssuePanelProps {
@@ -41,7 +42,7 @@ export function IssuePanel({ open, issueKey, onClose, onChanged }: IssuePanelPro
 
 function PanelContent({ issueKey, onClose, onChanged }: Omit<IssuePanelProps, 'open'>) {
   const { workspace, currentUser } = useWorkspace();
-  const { data, loadError, retry, notice, setNotice, actions } = useIssueDetail(workspace.id, issueKey, onChanged);
+  const { data, loadError, retry, notice, setNotice, actions, viewers } = useIssueDetail(workspace.id, issueKey, onChanged);
 
   const closeButton = (
     <IconButton aria-label="Close panel" onClick={onClose} sx={{ position: 'absolute', top: 17, right: 22 }}>
@@ -93,12 +94,15 @@ function PanelContent({ issueKey, onClose, onChanged }: Omit<IssuePanelProps, 'o
               currentUser={currentUser}
               canComment={hasPermission(data.permissions, PERMISSION.issueComment)}
               onAdd={actions.addComment}
+              onEdit={actions.editComment}
+              onDelete={actions.deleteComment}
               textSize={14}
             />
           </Box>
         </Box>
         <Box sx={{ minWidth: 0 }}>
           <Box sx={{ height: 32, mt: '1px', mb: '8px', pr: '25px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2 }}>
+            <ViewersStack viewers={viewers} currentUserId={currentUser.id} />
             <CompleteButton completed={issue.completedAt !== null} disabled={!canMove} onClick={actions.toggleComplete} />
             <Button component={Link} to={paths.issue(id)} sx={{ minWidth: 0, p: 0, whiteSpace: 'nowrap', fontWeight: 400 }}>
               Open full page

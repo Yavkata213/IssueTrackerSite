@@ -8,8 +8,9 @@ import TextField from '@mui/material/TextField';
 import type { Editor } from '@tiptap/react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import type { ReactNode } from 'react';
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { RichTextDoc } from '../../types';
+import type { EditorCollab } from './collab';
 import { IMAGE_TYPES } from '../../utils/attachments';
 import { EMPTY_DOC, isSafeLinkUrl, withImageUrls, withoutImageUrls } from '../../utils/richText';
 import { createExtensions } from './editorExtensions';
@@ -30,15 +31,23 @@ interface RichTextEditorProps {
   placeholder: string;
   /** `page`: 16 px text with wide margins; `panel`: 14 px text in the narrower side panel. */
   size: 'page' | 'panel';
-  /** Called on every change, with the document as it is to be stored (images by attachment id). */
-  onChange: (doc: RichTextDoc) => void;
+  /** Called on every change, with the document as it is to be stored (images by attachment id). Not used with `collab`. */
+  onChange?: (doc: RichTextDoc) => void;
+  /** A text that is edited together with others: it replaces `initialDoc`, and the others' cursors are shown. */
+  collab?: EditorCollab | null;
+  /** The address a picture is shown from, by attachment id: pictures of a shared text carry no address. */
+  resolveImageUrl?: (attachmentId: string) => Promise<string>;
   /** Uploads a picture as an attachment of the issue. */
   onUploadImage: (file: File) => Promise<UploadedImage>;
   onAttachFiles: () => void;
+  /** Files other than pictures that were dropped on the text: they become file cards. */
+  onDropFiles: (files: File[]) => void;
   /** Something went wrong (a refused file): shown by the page. */
   onError: (message: string) => void;
   /** Shown between the toolbar and the text: the file cards. */
   aboveText?: ReactNode;
+  /** Shown at the right end of the toolbar; a text that cannot be edited has no toolbar and shows it above the text. */
+  toolbarEnd?: ReactNode;
 }
 
 function contentSx(size: 'page' | 'panel') {
@@ -70,8 +79,36 @@ function contentSx(size: 'page' | 'panel') {
     '& .tiptap img': { display: 'block', maxWidth: page ? 388 : 360, width: '100%', height: 'auto', borderRadius: 0.5 },
     '& .tiptap img.ProseMirror-selectednode': { outline: '2px solid', outlineColor: 'primary.main' },
     '& .tiptap table': { borderCollapse: 'collapse', width: '100%', tableLayout: 'fixed' },
-    '& .tiptap th, & .tiptap td': { border: 1, borderStyle: 'solid', borderColor: 'divider', p: '6px 8px', verticalAlign: 'top', textAlign: 'left' },
+    '& .tiptap th, & .tiptap td': {
+      border: 1,
+      borderStyle: 'solid',
+      borderColor: 'divider',
+      p: '6px 8px',
+      verticalAlign: 'top',
+      textAlign: 'left',
+    },
     '& .tiptap th': { bgcolor: 'action.hover', fontWeight: 500 },
+    '& .collaboration-caret': {
+      position: 'relative',
+      ml: '-1px',
+      mr: '-1px',
+      borderLeft: '2px solid',
+      wordBreak: 'normal',
+      pointerEvents: 'none',
+    },
+    '& .collaboration-caret-label': {
+      position: 'absolute',
+      top: '-1.45em',
+      left: '-2px',
+      px: '4px',
+      borderRadius: '3px 3px 3px 0',
+      color: '#fff',
+      fontSize: 11,
+      fontWeight: 500,
+      lineHeight: '1.3',
+      whiteSpace: 'nowrap',
+      userSelect: 'none',
+    },
     '& .tiptap p.is-editor-empty:first-of-type::before': {
       content: 'attr(data-placeholder)',
       float: 'left',
@@ -93,14 +130,20 @@ export function RichTextEditor({
   placeholder,
   size,
   onChange,
+  collab = null,
+  resolveImageUrl,
   onUploadImage,
   onAttachFiles,
+  onDropFiles,
   onError,
   aboveText,
+  toolbarEnd,
 }: RichTextEditorProps) {
   const imageInput = useRef<HTMLInputElement>(null);
   const [linkEditor, setLinkEditor] = useState<{ href: string } | null>(null);
-  const extensions = useMemo(() => createExtensions(placeholder), [placeholder]);
+  // Files are being dragged over the text: it gets a frame.
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const extensions = useMemo(() => createExtensions(placeholder, collab, resolveImageUrl ?? null), [placeholder, collab, resolveImageUrl]);
   const startContent = useMemo(() => withImageUrls(initialDoc ?? EMPTY_DOC, imageUrls), [initialDoc, imageUrls]);
 
   // Pictures can come from the toolbar, a paste or a drop: all of them are uploaded first.
@@ -111,7 +154,7 @@ export function RichTextEditor({
           editor
             .chain()
             .focus()
-            .insertContent({ type: 'image', attrs: { src: image.url, attachmentId: image.attachmentId, alt: file.name } })
+            .insertContent({ type: 'image', attrs: { src: collab ? null : image.url, attachmentId: image.attachmentId, alt: file.name } })
             .run();
         })
         .catch((error: unknown) => onError(error instanceof Error ? error.message : 'The picture could not be uploaded.'));
@@ -123,12 +166,11 @@ export function RichTextEditor({
   // The editor takes the options of every render, so these handlers always see the latest props.
   const editor = useEditor({
     extensions,
-    content: startContent,
+    // A shared text is loaded from the shared document, not from here.
+    ...(collab ? {} : { content: startContent }),
     editable,
-    onCreate: ({ editor: created }) => {
-      editorRef.current = created;
-    },
     onUpdate: ({ editor: current }) => {
+      if (collab || !onChange) return;
       const json = current.getJSON();
       onChange(withoutImageUrls(json.type === 'doc' ? (json as RichTextDoc) : EMPTY_DOC));
     },
@@ -140,14 +182,28 @@ export function RichTextEditor({
         insertImages(editorRef.current, files);
         return true;
       },
-      handleDrop: (_view, event) => {
-        const files = pickImages([...(event.dataTransfer?.files ?? [])]);
-        if (files.length === 0 || !editorRef.current) return false;
-        insertImages(editorRef.current, files);
+      // Files dropped from outside: pictures go into the text where they were dropped, other files become file
+      // cards. A picture of the text that is dragged within it carries no files and is moved by the editor itself.
+      handleDrop: (view, event) => {
+        const dropped = [...(event.dataTransfer?.files ?? [])];
+        if (dropped.length === 0 || !editorRef.current) return false;
+        const images = pickImages(dropped);
+        const others = dropped.filter((file) => !images.includes(file));
+        const place = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        if (images.length > 0) {
+          if (place) editorRef.current.commands.setTextSelection(place.pos);
+          insertImages(editorRef.current, images);
+        }
+        if (others.length > 0) onDropFiles(others);
         return true;
       },
     },
   });
+
+  // The latest editor, never a destroyed one: the handlers above run later than this render.
+  useEffect(() => {
+    editorRef.current = editor;
+  }, [editor]);
 
   const linkFieldId = useId();
   if (!editor) return null;
@@ -171,10 +227,31 @@ export function RichTextEditor({
           onAttachFiles={onAttachFiles}
           onEditLink={openLinkEditor}
           compact={size === 'panel'}
+          trailing={toolbarEnd}
         />
       )}
+      {!editable && toolbarEnd && (
+        <Box sx={{ px: size === 'page' ? 3 : '12px', pt: 1, display: 'flex', justifyContent: 'flex-end' }}>{toolbarEnd}</Box>
+      )}
       {aboveText}
-      <Box sx={{ pt: aboveText ? 3 : 2, pb: 2, ...contentSx(size) }}>
+      <Box
+        sx={{
+          pt: aboveText ? 3 : 2,
+          pb: 2,
+          ...contentSx(size),
+          outline: isDraggingFiles ? '2px dashed' : 'none',
+          outlineColor: 'primary.main',
+          outlineOffset: -2,
+          bgcolor: isDraggingFiles ? 'action.hover' : 'transparent',
+        }}
+        onDragOver={(event) => {
+          if (editable && event.dataTransfer.types.includes('Files')) setIsDraggingFiles(true);
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsDraggingFiles(false);
+        }}
+        onDropCapture={() => setIsDraggingFiles(false)}
+      >
         <EditorContent editor={editor} />
       </Box>
 

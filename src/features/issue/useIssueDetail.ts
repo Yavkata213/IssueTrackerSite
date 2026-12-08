@@ -2,13 +2,34 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   addComment,
   deleteAttachment,
+  deleteComment,
+  editComment,
   getErrorMessage,
   getIssueDetail,
   setIssueCompleted,
   updateIssue,
   uploadAttachment,
 } from '../../api';
-import type { Attachment, IssueDetailData, IssuePatch } from '../../types';
+import { useWorkspace } from '../../app/workspaceContext';
+import type { Attachment, IssueComment, IssueDetailData, IssuePatch } from '../../types';
+import { useGatheredReload, useIssueViewers, useLiveSection } from '../live';
+
+/**
+ * The comments after one was deleted, by the rule the server applies: a comment with replies stays as a deleted
+ * placeholder, any other goes, and a deleted parent goes with its last reply.
+ */
+function withoutComment(comments: IssueComment[], commentId: string): IssueComment[] {
+  const target = comments.find((c) => c.id === commentId);
+  if (!target) return comments;
+  const hasReplies = comments.some((c) => c.parentCommentId === commentId);
+  if (target.parentCommentId === null && hasReplies) {
+    return comments.map((c) => (c.id === commentId ? { ...c, body: '', author: null, deletedAt: new Date().toISOString() } : c));
+  }
+  const rest = comments.filter((c) => c.id !== commentId);
+  const parent = rest.find((c) => c.id === target.parentCommentId);
+  const parentIsEmpty = parent !== undefined && parent.deletedAt !== null && !rest.some((c) => c.parentCommentId === parent.id);
+  return parentIsEmpty ? rest.filter((c) => c.id !== parent.id) : rest;
+}
 
 /** What a page shows locally while a change is on its way to the server. */
 function applyPatch(data: IssueDetailData, patch: IssuePatch): IssueDetailData {
@@ -34,6 +55,10 @@ export interface IssueActions {
   patch: (patch: IssuePatch) => void;
   toggleComplete: () => void;
   addComment: (body: string, parentCommentId: string | null) => Promise<boolean>;
+  /** Changes the text of the person's own comment; resolves to true when it was saved. */
+  editComment: (commentId: string, body: string) => Promise<boolean>;
+  /** Deletes the person's own comment; resolves to true when it is gone. */
+  deleteComment: (commentId: string) => Promise<boolean>;
   upload: (file: File, inline: boolean) => Promise<Attachment>;
   removeAttachment: (attachmentId: string) => void;
 }
@@ -65,6 +90,26 @@ export function useIssueDetail(
       cancelled = true;
     };
   }, [workspaceId, issueKey, attempt]);
+
+  const { currentUser } = useWorkspace();
+  const sectionId = data?.issue.sectionId;
+  const issueId = data?.issue.id;
+
+  // Other people's changes load the issue again. The description is kept as it is on this page: it is being
+  // typed here, and the copy from the server would overwrite it.
+  const reloadFromServer = useGatheredReload(() => {
+    getIssueDetail(workspaceId, issueKey)
+      .then((fresh) => {
+        if (!fresh) return;
+        setData((current) => (current ? { ...fresh, issue: { ...fresh.issue, description: current.issue.description } } : fresh));
+      })
+      .catch(() => undefined);
+  });
+  useLiveSection(workspaceId, sectionId, (event) => {
+    if (event.type === 'reconnected') reloadFromServer();
+    else if (event.type === 'change' && event.actorId !== currentUser.id && (event.entityType !== 'ISSUE' || event.entityId === issueId)) reloadFromServer();
+  });
+  const viewers = useIssueViewers(workspaceId, sectionId, issueId);
 
   const retry = useCallback(() => {
     setLoadError(null);
@@ -138,6 +183,38 @@ export function useIssueDetail(
     [data, workspaceId],
   );
 
+  const edit = useCallback(
+    async (commentId: string, body: string): Promise<boolean> => {
+      if (!data) return false;
+      try {
+        const changed = await editComment(workspaceId, data.issue.sectionId, data.issue.id, commentId, body);
+        setData((current) =>
+          current ? { ...current, comments: current.comments.map((c) => (c.id === commentId ? changed : c)) } : current,
+        );
+        return true;
+      } catch (error) {
+        setNotice(getErrorMessage(error));
+        return false;
+      }
+    },
+    [data, workspaceId],
+  );
+
+  const remove = useCallback(
+    async (commentId: string): Promise<boolean> => {
+      if (!data) return false;
+      try {
+        await deleteComment(workspaceId, data.issue.sectionId, data.issue.id, commentId);
+        setData((current) => (current ? { ...current, comments: withoutComment(current.comments, commentId) } : current));
+        return true;
+      } catch (error) {
+        setNotice(getErrorMessage(error));
+        return false;
+      }
+    },
+    [data, workspaceId],
+  );
+
   const upload = useCallback(
     async (file: File, inline: boolean): Promise<Attachment> => {
       if (!data) throw new Error('The issue is not loaded.');
@@ -159,6 +236,6 @@ export function useIssueDetail(
     [data, workspaceId, failed],
   );
 
-  const actions: IssueActions = { patch, toggleComplete, addComment: comment, upload, removeAttachment };
-  return { data, loadError, retry, notice, setNotice, actions };
+  const actions: IssueActions = { patch, toggleComplete, addComment: comment, editComment: edit, deleteComment: remove, upload, removeAttachment };
+  return { data, loadError, retry, notice, setNotice, actions, viewers };
 }

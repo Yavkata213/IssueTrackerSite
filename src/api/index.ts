@@ -217,6 +217,12 @@ export async function reorderStatuses(
 }
 export * from './roleMembers';
 export * from './issues';
+export { fetchFile, fileObjectUrl, isApiPath } from './files';
+export { followIssue, followSection } from './live';
+export type { LiveChange, LiveEvent, LiveViewer } from './live';
+export { getDescriptionVersion, listDescriptionVersions, restoreDescriptionVersion } from './descriptionVersions';
+export { openLiveDoc } from './liveDoc';
+export type { LiveDocHandle, LiveDocOptions, LiveDocUser } from './liveDoc';
 export * from './auth';
 export * from './invitations';
 export { isServerSession, onSessionEnded } from './session';

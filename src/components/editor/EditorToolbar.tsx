@@ -68,10 +68,12 @@ interface EditorToolbarProps {
   onEditLink: () => void;
   /** The narrow side panel has no room for the "Attach files" button; the paper clip stays. */
   compact: boolean;
+  /** Shown at the right end of the toolbar, after "Attach files". */
+  trailing?: ReactNode;
 }
 
 /** Formatting buttons above the text, and "Attach files" at the right. */
-export function EditorToolbar({ editor, onPickImage, onAttachFiles, onEditLink, compact }: EditorToolbarProps) {
+export function EditorToolbar({ editor, onPickImage, onAttachFiles, onEditLink, compact, trailing }: EditorToolbarProps) {
   const [tableAnchor, setTableAnchor] = useState<HTMLElement | null>(null);
   const state = useEditorState({
     editor,
@@ -101,7 +103,10 @@ export function EditorToolbar({ editor, onPickImage, onAttachFiles, onEditLink, 
   const chain = () => editor.chain().focus();
   const setBlock = (style: BlockStyle) => {
     if (style === 'paragraph') chain().setParagraph().run();
-    else chain().setHeading({ level: Number(style.slice(1)) as 1 | 2 | 3 }).run();
+    else
+      chain()
+        .setHeading({ level: Number(style.slice(1)) as 1 | 2 | 3 })
+        .run();
   };
   const closeTable = () => setTableAnchor(null);
 
@@ -109,7 +114,7 @@ export function EditorToolbar({ editor, onPickImage, onAttachFiles, onEditLink, 
     <Box
       role="toolbar"
       aria-label="Text formatting"
-      sx={{ height: 50, px: compact ? '12px' : 3, display: 'flex', alignItems: 'center', gap: '2px', borderBottom: 1, borderColor: 'divider' }}
+      sx={{ height: 50, px: '8px', display: 'flex', alignItems: 'center', gap: '1px', borderBottom: 1, borderColor: 'divider' }}
     >
       <ToolbarButton label="Undo" disabled={!state.canUndo} onClick={() => chain().undo().run()}>
         <UndoIcon fontSize="small" />
@@ -176,26 +181,42 @@ export function EditorToolbar({ editor, onPickImage, onAttachFiles, onEditLink, 
             if (state.inTable) setTableAnchor(event.currentTarget);
             else chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
           }}
-          sx={{ borderRadius: 1, color: state.inTable ? 'primary.main' : 'action.active', bgcolor: state.inTable ? 'action.selected' : undefined }}
+          sx={{
+            borderRadius: 1,
+            color: state.inTable ? 'primary.main' : 'action.active',
+            bgcolor: state.inTable ? 'action.selected' : undefined,
+          }}
         >
           <TableChartIcon fontSize="small" />
         </IconButton>
       </Tooltip>
-      <ToolbarButton label="Attach files" onClick={onAttachFiles}>
-        <AttachFileIcon fontSize="small" />
-      </ToolbarButton>
+      {compact && (
+        <ToolbarButton label="Attach files" onClick={onAttachFiles}>
+          <AttachFileIcon fontSize="small" />
+        </ToolbarButton>
+      )}
       <Box sx={{ flex: 1 }} />
       {!compact && (
-      <Button
-        variant="outlined"
-        color="primary"
-        startIcon={<AttachFileIcon sx={{ transform: 'rotate(45deg)' }} />}
-        onClick={onAttachFiles}
-        sx={{ height: 26, px: 1.5, color: 'primary.main', borderColor: 'primary.main', fontWeight: 400, borderRadius: '2px' }}
-      >
-        Attach files
-      </Button>
+        <Button
+          variant="outlined"
+          color="primary"
+          startIcon={<AttachFileIcon sx={{ transform: 'rotate(45deg)' }} />}
+          onClick={onAttachFiles}
+          sx={{
+            height: 26,
+            px: 1,
+            flexShrink: 0,
+            whiteSpace: 'nowrap',
+            color: 'primary.main',
+            borderColor: 'primary.main',
+            fontWeight: 400,
+            borderRadius: '2px',
+          }}
+        >
+          Attach files
+        </Button>
       )}
+      {trailing && <Box sx={{ ml: 0.5, flexShrink: 0, display: 'flex', alignItems: 'center' }}>{trailing}</Box>}
 
       <Menu anchorEl={tableAnchor} open={tableAnchor !== null} onClose={closeTable}>
         {[

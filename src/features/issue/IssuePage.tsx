@@ -20,6 +20,7 @@ import { CompleteButton } from './parts/CompleteButton';
 import { DescriptionCard } from './parts/DescriptionCard';
 import { FieldsColumn } from './parts/FieldsColumn';
 import { TitleInput } from './parts/TitleInput';
+import { ViewersStack } from './parts/ViewersStack';
 import { useIssueDetail } from './useIssueDetail';
 import type { IssueActions } from './useIssueDetail';
 
@@ -43,7 +44,7 @@ function Message({ crumbs, title, text }: { crumbs: string[]; title: string; tex
 
 function IssuePageContent({ issueKey }: { issueKey: string }) {
   const { workspace, currentUser } = useWorkspace();
-  const { data, loadError, retry, notice, setNotice, actions } = useIssueDetail(workspace.id, issueKey);
+  const { data, loadError, retry, notice, setNotice, actions, viewers } = useIssueDetail(workspace.id, issueKey);
   const [copied, setCopied] = useState<string | null>(null);
 
   if (data === null) {
@@ -99,6 +100,10 @@ function IssuePageContent({ issueKey }: { issueKey: string }) {
             {formatTimeAgo(issue.updatedAt).toLowerCase()}
           </Typography>
         </Box>
+        <Box sx={{ flex: 1 }} />
+        <Box sx={{ pr: '24px', pt: '4px' }}>
+          <ViewersStack viewers={viewers} currentUserId={currentUser.id} />
+        </Box>
       </Box>
 
       <Box sx={{ flex: 1, minHeight: 0, mt: '31px', ml: -4, mr: -4, pl: 4, pr: '24px', overflowY: 'auto', ...thinScrollbar }}>
@@ -127,6 +132,8 @@ function IssuePageContent({ issueKey }: { issueKey: string }) {
                 currentUser={currentUser}
                 canComment={hasPermission(data.permissions, PERMISSION.issueComment)}
                 onAdd={actions.addComment}
+                onEdit={actions.editComment}
+                onDelete={actions.deleteComment}
                 textSize={16}
               />
             </Box>

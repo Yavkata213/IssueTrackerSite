@@ -7,6 +7,8 @@ import type { User } from '../types';
 import { isValidEmail, normalizeEmail } from '../utils/accounts';
 import { clone } from './internal';
 import { ApiError } from './errors';
+import { clearFileUrls } from './files';
+import { closeLive } from './live';
 import { request } from './http';
 import { credentials, DEMO_PASSWORD_HASH, DEMO_PASSWORD_SALT, loginAttempts } from './mockAuthData';
 import type { CredentialRecord } from './mockAuthData';
@@ -92,6 +94,8 @@ export async function restoreSession(): Promise<User | null> {
 export async function signOut(): Promise<void> {
   if (isServerSession()) await serverSignOut();
   else setSessionUser(null);
+  closeLive();
+  clearFileUrls();
 }
 
 // ---- Password reset ---------------------------------------------------

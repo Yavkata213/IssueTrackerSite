@@ -16,10 +16,14 @@ interface SessionResponse {
 }
 
 let accessToken: string | null = null;
+let accessTokenExpiresAt = 0;
+/** A token with less time left than this is replaced before it is handed to the live connection. */
+const RENEW_MARGIN_MS = 120_000;
 let refreshing: Promise<User> | null = null;
 
 function keep(session: SessionResponse): User {
   accessToken = session.accessToken;
+  accessTokenExpiresAt = Date.now() + session.expiresInSeconds * 1000;
   setServerUser(session.user);
   return session.user;
 }
@@ -43,6 +47,18 @@ export function refreshSession(): Promise<User> {
     },
   );
   return refreshing;
+}
+
+/**
+ * The access token for a connection that cannot send headers (the live WebSocket), or null when nobody is signed in.
+ * A token that is about to run out is replaced first. `expiresAt` is when the returned token ends (ms since 1970).
+ */
+export async function freshAccessToken(): Promise<{ token: string; expiresAt: number } | null> {
+  if (accessToken === null) return null;
+  if (accessTokenExpiresAt - Date.now() < RENEW_MARGIN_MS) await refreshSession();
+  // The refresh may have ended the session.
+  if (accessToken === null) return null;
+  return { token: accessToken, expiresAt: accessTokenExpiresAt };
 }
 
 export async function serverSignOut(): Promise<void> {

@@ -88,21 +88,21 @@ export interface WorkspaceGeneralInput {
 
 const LOGO_TYPES = ['image/png', 'image/jpeg'];
 
-/** The backend only removes a logo for now; uploading one needs file storage, which is not built yet. */
+/** JSON when the logo is kept or removed; multipart (the same JSON as the part "data", the picture as "logo") when it is replaced. */
 function updateOnServer(workspaceId: string, input: WorkspaceGeneralInput): Promise<Workspace> {
-  if (input.logo.kind === 'replace') {
-    throw new ApiError('VALIDATION', 'Uploading a logo is not available yet.', 'logo');
-  }
-  return serverRequest<Workspace>({
-    method: 'patch',
-    url: `/workspaces/${workspaceId}`,
-    data: {
-      name: input.name,
-      slug: input.slug,
-      defaultRoleId: input.defaultRoleId,
-      removeLogo: input.logo.kind === 'remove',
-    },
-  });
+  const data = {
+    name: input.name,
+    slug: input.slug,
+    defaultRoleId: input.defaultRoleId,
+    removeLogo: input.logo.kind === 'remove',
+  };
+  const url = `/workspaces/${workspaceId}`;
+  if (input.logo.kind !== 'replace') return serverRequest<Workspace>({ method: 'patch', url, data });
+
+  const form = new FormData();
+  form.append('data', new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  form.append('logo', input.logo.file);
+  return serverRequest<Workspace>({ method: 'patch', url, data: form, timeout: 60_000 });
 }
 
 /**

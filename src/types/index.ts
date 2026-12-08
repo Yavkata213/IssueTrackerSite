@@ -38,7 +38,10 @@ export interface Workspace {
   name: string;
   slug: string;
   ownerId: Uuid;
-  /** Uploaded logo, or null (the UI then shows the first letter of the name). */
+  /**
+   * Uploaded logo, or null (the UI then shows the first letter of the name). From the real backend this is an API
+   * path (`/api/...`) that needs the access token, so it is fetched, not used as an `<img src>` (see `useFileUrl`).
+   */
   logoUrl: string | null;
   /** WORKSPACE-scope role given to new members. */
   defaultRoleId: Uuid | null;
@@ -210,7 +213,10 @@ export interface RoleMember {
 
 // ---- Issue page and panel ----------------------------------------------
 
-/** A file of an issue. `downloadUrl` is what the backend hands out (a short-lived signed URL). */
+/**
+ * A file of an issue. `downloadUrl` is the API path of its bytes (`/api/...`), which needs the access token. For a
+ * picture of the text the API layer swaps it for an object URL (`blob:`) before the page sees it.
+ */
 export interface Attachment {
   id: Uuid;
   workspaceId: Uuid;
@@ -228,13 +234,16 @@ export interface Attachment {
 export interface IssueComment {
   id: Uuid;
   issueId: Uuid;
+  /** Null for a deleted comment. */
   author: User | null;
   /** The comment this one answers; replies are one level deep. */
   parentCommentId: Uuid | null;
-  /** Plain text. */
+  /** Plain text; empty for a deleted comment. */
   body: string;
   createdAt: IsoTimestamp;
   editedAt: IsoTimestamp | null;
+  /** Set when the comment was deleted but has replies: it stays as "Comment deleted". */
+  deletedAt: IsoTimestamp | null;
 }
 
 /** One line of the Activity log: who was (un)assigned by whom. */
@@ -379,4 +388,27 @@ export interface WorkspaceSettingsData {
   permissionCatalog: Permission[];
   /** All sections of the workspace (for the section filter of the members table). */
   sections: Section[];
+}
+
+/** Why a version of a description was saved. */
+export type DescriptionVersionSource = 'IDLE' | 'CLOSED' | 'BEFORE_RESTORE';
+
+/** One entry of the version history of a description (real backend only). */
+export interface DescriptionVersion {
+  id: Uuid;
+  createdAt: IsoTimestamp;
+  /** Null when that account is gone. */
+  createdBy: { id: Uuid; displayName: string } | null;
+  source: DescriptionVersionSource;
+}
+
+export interface DescriptionVersionPage {
+  versions: DescriptionVersion[];
+  /** Goes into the next request as `before`; null at the end of the history. */
+  nextBefore: IsoTimestamp | null;
+}
+
+export interface DescriptionVersionDetail extends DescriptionVersion {
+  /** The text as it was; pictures by attachment id. */
+  content: RichTextDoc;
 }

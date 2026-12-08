@@ -29,6 +29,7 @@ export interface CommentRecord {
   body: string;
   createdAt: string;
   editedAt: string | null;
+  deletedAt: string | null;
 }
 
 export interface AssignmentEventRecord {
@@ -123,6 +124,7 @@ export const commentRecords: CommentRecord[] = [
     body: 'Ordered the monitor and the dock. Delivery is expected on Thursday.',
     createdAt: minutesAgo(60),
     editedAt: null,
+    deletedAt: null,
   },
   {
     id: 'cmt-it148-2',
@@ -133,6 +135,7 @@ export const commentRecords: CommentRecord[] = [
     body: 'Thanks! I will set up the accounts before Monday.',
     createdAt: minutesAgo(5),
     editedAt: null,
+    deletedAt: null,
   },
 ];
 

@@ -17,6 +17,7 @@ import { LIMITS } from '../utils/limits';
 import { PERMISSION } from '../utils/permissions';
 import { checkRichText, collectImageIds } from '../utils/richText';
 import { ApiError } from './errors';
+import { fileObjectUrl, isApiPath, rememberFileUrl } from './files';
 import { serverRequest, serverRequestOrNull } from './serverSession';
 import { currentUserId, isServerSession } from './session';
 import {
@@ -102,6 +103,22 @@ async function toAttachment(record: AttachmentRecord): Promise<Attachment> {
   return { ...record.attachment, downloadUrl: await downloadUrlOf(record) };
 }
 
+/**
+ * The real backend gives the pictures of the text as API paths, which an `<img>` cannot load (it sends no access
+ * token). They are fetched and shown through object URLs instead. A picture that cannot be fetched fails the whole
+ * load, so the page offers "try again" instead of quietly dropping the picture from the text.
+ */
+async function withPictureUrls(detail: IssueDetailData): Promise<IssueDetailData> {
+  const attachments = await Promise.all(
+    detail.attachments.map(async (attachment) =>
+      attachment.isInline && isApiPath(attachment.downloadUrl)
+        ? { ...attachment, downloadUrl: await fileObjectUrl(attachment.downloadUrl) }
+        : attachment,
+    ),
+  );
+  return { ...detail, attachments };
+}
+
 // ---- Read -----------------------------------------------------------
 
 async function buildDetail(workspaceId: string, record: IssueRecord): Promise<IssueDetailData> {
@@ -124,6 +141,7 @@ async function buildDetail(workspaceId: string, record: IssueRecord): Promise<Is
       body: c.body,
       createdAt: c.createdAt,
       editedAt: c.editedAt,
+      deletedAt: c.deletedAt,
     }));
 
   const activity: ActivityEntry[] = assignmentEvents
@@ -162,10 +180,11 @@ async function buildDetail(workspaceId: string, record: IssueRecord): Promise<Is
  */
 export async function getIssueDetail(workspaceId: string, issueKey: string): Promise<IssueDetailData | null> {
   if (isServerSession()) {
-    return serverRequestOrNull<IssueDetailData>({
+    const detail = await serverRequestOrNull<IssueDetailData>({
       method: 'get',
       url: `/workspaces/${workspaceId}/issues/by-key/${encodeURIComponent(issueKey)}`,
     });
+    return detail && withPictureUrls(detail);
   }
   const match = ISSUE_KEY.exec(issueKey);
   if (!match) return null;
@@ -196,11 +215,12 @@ export async function updateIssue(
   patch: IssuePatch,
 ): Promise<IssueDetailData> {
   if (isServerSession()) {
-    return serverRequest<IssueDetailData>({
+    const detail = await serverRequest<IssueDetailData>({
       method: 'patch',
       url: `/workspaces/${workspaceId}/sections/${sectionId}/issues/${issueId}`,
       data: patch,
     });
+    return withPictureUrls(detail);
   }
   requireSection(workspaceId, sectionId);
   const record = findRecord(workspaceId, sectionId, issueId);
@@ -335,10 +355,11 @@ export async function setIssueCompleted(
   completed: boolean,
 ): Promise<IssueDetailData> {
   if (isServerSession()) {
-    return serverRequest<IssueDetailData>({
+    const detail = await serverRequest<IssueDetailData>({
       method: completed ? 'put' : 'delete',
       url: `/workspaces/${workspaceId}/sections/${sectionId}/issues/${issueId}/completion`,
     });
+    return withPictureUrls(detail);
   }
   requireSection(workspaceId, sectionId);
   requirePermission(sectionId, PERMISSION.issueMove);
@@ -364,6 +385,13 @@ export async function addComment(
   issueId: string,
   input: CommentInput,
 ): Promise<IssueComment> {
+  if (isServerSession()) {
+    return serverRequest<IssueComment>({
+      method: 'post',
+      url: `/workspaces/${workspaceId}/sections/${sectionId}/issues/${issueId}/comments`,
+      data: input,
+    });
+  }
   requireSection(workspaceId, sectionId);
   requirePermission(sectionId, PERMISSION.issueComment);
   findRecord(workspaceId, sectionId, issueId);
@@ -371,7 +399,7 @@ export async function addComment(
 
   let parentId: string | null = null;
   if (input.parentCommentId !== null) {
-    const parent = commentRecords.find((c) => c.id === input.parentCommentId && c.issueId === issueId);
+    const parent = commentRecords.find((c) => c.id === input.parentCommentId && c.issueId === issueId && c.deletedAt === null);
     if (!parent) throw new ApiError('NOT_FOUND', 'The comment you answer no longer exists.');
     parentId = parent.parentCommentId ?? parent.id;
   }
@@ -384,12 +412,103 @@ export async function addComment(
     body,
     createdAt: new Date().toISOString(),
     editedAt: null,
+    deletedAt: null,
   };
   commentRecords.push(record);
   return clone({ ...record, author: userOf(currentUserId()) });
 }
 
+/** The own, not deleted comment of an issue, or an error as the backend gives it. */
+function ownCommentRecord(issueId: string, commentId: string) {
+  const record = commentRecords.find((c) => c.id === commentId && c.issueId === issueId && c.deletedAt === null);
+  if (!record) throw new ApiError('NOT_FOUND', 'Comment not found.');
+  if (record.authorId !== currentUserId()) throw new ApiError('FORBIDDEN', 'You can only change your own comments.');
+  return record;
+}
+
+/** PATCH .../issues/{issueId}/comments/{commentId} with `{body}`. Only the author; needs `issue.comment`. */
+export async function editComment(
+  workspaceId: string,
+  sectionId: string,
+  issueId: string,
+  commentId: string,
+  body: string,
+): Promise<IssueComment> {
+  if (isServerSession()) {
+    return serverRequest<IssueComment>({
+      method: 'patch',
+      url: `/workspaces/${workspaceId}/sections/${sectionId}/issues/${issueId}/comments/${commentId}`,
+      data: { body },
+    });
+  }
+  requireSection(workspaceId, sectionId);
+  requirePermission(sectionId, PERMISSION.issueComment);
+  findRecord(workspaceId, sectionId, issueId);
+  const text = cleanText(body, 'Comment', LIMITS.commentBody, true, 'body');
+  const record = ownCommentRecord(issueId, commentId);
+  if (record.body !== text) {
+    record.body = text;
+    record.editedAt = new Date().toISOString();
+  }
+  return clone({ ...record, author: userOf(currentUserId()) });
+}
+
+/**
+ * DELETE .../issues/{issueId}/comments/{commentId}. Only the author; any person who sees the section. A comment with
+ * replies stays as "Comment deleted"; any other is removed, and so is a deleted parent that loses its last reply.
+ */
+export async function deleteComment(workspaceId: string, sectionId: string, issueId: string, commentId: string): Promise<void> {
+  if (isServerSession()) {
+    await serverRequest({
+      method: 'delete',
+      url: `/workspaces/${workspaceId}/sections/${sectionId}/issues/${issueId}/comments/${commentId}`,
+    });
+    return;
+  }
+  requireSection(workspaceId, sectionId);
+  findRecord(workspaceId, sectionId, issueId);
+  const record = ownCommentRecord(issueId, commentId);
+  const hasReplies = record.parentCommentId === null && commentRecords.some((c) => c.parentCommentId === record.id);
+  if (hasReplies) {
+    record.body = '';
+    record.deletedAt = new Date().toISOString();
+    return;
+  }
+  commentRecords.splice(commentRecords.indexOf(record), 1);
+  const parent = commentRecords.find((c) => c.id === record.parentCommentId);
+  if (parent && parent.deletedAt !== null && !commentRecords.some((c) => c.parentCommentId === parent.id)) {
+    commentRecords.splice(commentRecords.indexOf(parent), 1);
+  }
+}
+
 // ---- Attachments ----------------------------------------------------
+
+/** A picture is shown from the file the person just chose, so it is not downloaded again right after the upload. */
+async function uploadToServer(
+  workspaceId: string,
+  sectionId: string,
+  issueId: string,
+  file: File,
+  inline: boolean,
+): Promise<Attachment> {
+  const problem = checkAttachmentFile(file, inline);
+  if (problem) throw new ApiError('VALIDATION', problem, 'file');
+
+  const form = new FormData();
+  form.append('file', file);
+  form.append('inline', String(inline));
+  const created = await serverRequest<Attachment>({
+    method: 'post',
+    url: `/workspaces/${workspaceId}/sections/${sectionId}/issues/${issueId}/attachments`,
+    data: form,
+    timeout: 120_000,
+  });
+  if (!inline) return created;
+
+  const objectUrl = URL.createObjectURL(file);
+  rememberFileUrl(created.downloadUrl, objectUrl);
+  return { ...created, downloadUrl: objectUrl };
+}
 
 /**
  * POST /workspaces/{workspaceId}/sections/{sectionId}/issues/{issueId}/attachments   (multipart)
@@ -403,6 +522,7 @@ export async function uploadAttachment(
   file: File,
   inline: boolean,
 ): Promise<Attachment> {
+  if (isServerSession()) return uploadToServer(workspaceId, sectionId, issueId, file, inline);
   requireSection(workspaceId, sectionId);
   requirePermission(sectionId, PERMISSION.issueEdit);
   findRecord(workspaceId, sectionId, issueId);
@@ -439,6 +559,12 @@ export async function deleteAttachment(
   issueId: string,
   attachmentId: string,
 ): Promise<void> {
+  if (isServerSession()) {
+    return serverRequest({
+      method: 'delete',
+      url: `/workspaces/${workspaceId}/sections/${sectionId}/issues/${issueId}/attachments/${attachmentId}`,
+    });
+  }
   requireSection(workspaceId, sectionId);
   requirePermission(sectionId, PERMISSION.issueEdit);
   findRecord(workspaceId, sectionId, issueId);

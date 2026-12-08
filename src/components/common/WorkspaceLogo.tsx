@@ -1,6 +1,6 @@
 import Avatar from '@mui/material/Avatar';
 import type { Workspace } from '../../types';
-import { safeImageUrl } from '../../utils/urls';
+import { useFileUrl } from './useFileUrl';
 
 interface WorkspaceLogoProps {
   workspace: Pick<Workspace, 'name' | 'logoUrl'>;
@@ -9,10 +9,11 @@ interface WorkspaceLogoProps {
 
 /** Rounded square logo of a workspace: the uploaded image, or the first letter of the name. */
 export function WorkspaceLogo({ workspace, size = 40 }: WorkspaceLogoProps) {
+  const logoUrl = useFileUrl(workspace.logoUrl);
   return (
     <Avatar
       variant="rounded"
-      src={safeImageUrl(workspace.logoUrl)}
+      src={logoUrl}
       alt=""
       sx={{
         width: size,

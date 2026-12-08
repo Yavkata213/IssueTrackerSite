@@ -6,6 +6,6 @@ export default defineConfig({
   plugins: [react()],
   // The backend (../IssueTracker) in development. One origin for the browser, so its refresh cookie works.
   server: {
-    proxy: { '/api': 'http://localhost:8080' },
+    proxy: { '/api': { target: 'http://localhost:8080', ws: true } },
   },
 })
