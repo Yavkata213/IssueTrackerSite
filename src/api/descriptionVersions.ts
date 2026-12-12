@@ -1,4 +1,4 @@
-// The version history of an issue description (real backend only; the demo accounts have no live text).
+// The version history of an issue description (the live text of an issue is kept by the backend).
 //
 // GET  /workspaces/{id}/sections/{sectionId}/issues/{issueId}/description-versions?before=&limit=  (section view)
 // GET  .../description-versions/{versionId}                                                          (section view)
@@ -6,9 +6,10 @@
 
 import type { DescriptionVersionDetail, DescriptionVersionPage } from '../types';
 import { serverRequest } from './serverSession';
+import { issueUrl } from './urls';
 
 function versionsUrl(workspaceId: string, sectionId: string, issueId: string): string {
-  return `/workspaces/${workspaceId}/sections/${sectionId}/issues/${issueId}/description-versions`;
+  return `${issueUrl(workspaceId, sectionId, issueId)}/description-versions`;
 }
 
 export function listDescriptionVersions(

@@ -1,4 +1,3 @@
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import GroupsIcon from '@mui/icons-material/Groups';
@@ -6,7 +5,6 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import IconButton from '@mui/material/IconButton';
 import TextField from '@mui/material/TextField';
 import Tooltip from '@mui/material/Tooltip';
-import type { ReactNode } from 'react';
 import { useId } from 'react';
 import type { Permission, RoleDetail } from '../../types';
 import { LIMITS } from '../../utils/limits';
@@ -27,8 +25,6 @@ interface RoleEditorProps {
   catalog: Permission[];
   /** Second line of the header, e.g. "IT Support · 3 members". */
   subtitle: string;
-  /** Hint above the permissions (the section roles tab has one); nothing is shown when missing. */
-  hint?: ReactNode;
   canEdit: boolean;
   /** Why the role cannot be deleted; the delete button is disabled and shows this as its tooltip. */
   deleteBlockedReason?: string;
@@ -46,7 +42,6 @@ export function RoleEditor({
   draft,
   catalog,
   subtitle,
-  hint,
   canEdit,
   deleteBlockedReason,
   nameError,
@@ -109,13 +104,6 @@ export function RoleEditor({
           />
         </Box>
       </Box>
-      {hint && (
-        <Box sx={{ px: 3, pt: '13px', flexShrink: 0 }}>
-          <Alert severity="info" sx={{ py: '3px' }}>
-            {hint}
-          </Alert>
-        </Box>
-      )}
       <PermissionList
         key={role.id}
         catalog={catalog}
@@ -123,7 +111,7 @@ export function RoleEditor({
         disabled={!canEdit}
         onChange={(permissionKeys) => onChange({ permissionKeys })}
         onReset={onResetPermissions}
-        topPadding={hint ? undefined : '8px'}
+        topPadding="8px"
       />
     </EditorCard>
   );

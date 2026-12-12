@@ -3,7 +3,7 @@ import { CSS } from '@dnd-kit/utilities';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import type { ComponentProps, ReactNode } from 'react';
-import type { IssueListItem } from '../../../types';
+import type { IssueListItem, Status } from '../../../types';
 import { statusDndId } from './dndIds';
 import { DragHandleIcon, StatusColumn } from './StatusColumn';
 
@@ -46,7 +46,8 @@ export function SortableIssueCard({ issue, statusId, canDrag, onOpen, children }
   );
 }
 
-type SortableStatusColumnProps = Omit<ComponentProps<typeof StatusColumn>, 'dragHandle'> & {
+type SortableStatusColumnProps = Omit<ComponentProps<typeof StatusColumn>, 'dragHandle' | 'status'> & {
+  status: Status;
   /** False when the user lacks the `status.reorder` permission. */
   canDrag: boolean;
 };

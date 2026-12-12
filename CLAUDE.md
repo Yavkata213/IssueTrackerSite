@@ -91,9 +91,8 @@ Put these in one MUI theme. Do not hard-code colours in components.
 
 - REST API, JWT authentication.
 - Shared database schema, every workspace-owned row has a workspace id. The frontend always works inside one selected workspace.
-- Accounts (`src/api/auth.ts`) use the real backend through `src/api/http.ts`; the Vite dev server forwards `/api` to port 8080. The access token stays in memory, and refreshes run one at a time (`serverSession.ts`).
-- The demo accounts stay in the mock so the board and the other pages can be tried. A backend account can create workspaces (`POST /workspaces`, `GET /workspaces`); a new one has no sections yet.
-- Everything not connected yet uses typed mock data behind the thin API layer (`src/api/`), so pages can switch to real endpoints without changes.
+- Every API function calls the real backend through `src/api/http.ts`; the Vite dev server forwards `/api` to port 8080. The access token stays in memory, and refreshes run one at a time (`serverSession.ts`).
+- Every page uses the backend through the thin API layer (`src/api/`); there is no mock data. See `docs/accounts.md` for running both projects and the seed accounts.
 
 ## Conventions
 

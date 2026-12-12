@@ -5,7 +5,7 @@ import { NavRow } from './NavRow';
 interface NavItemProps {
   to: string;
   label: string;
-  icon: ReactNode;
+  icon?: ReactNode;
   /** Shown at the right edge, e.g. the unread count. */
   trailing?: ReactNode;
   /** Selected even when the URL is not inside `to` (an issue page keeps its section selected). */

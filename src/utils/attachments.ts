@@ -1,7 +1,7 @@
 // What may be attached to an issue. The backend checks the same rules again (and sniffs the real
 // content type); the UI uses them to refuse a file before it is uploaded.
 
-export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 /** Images that may be shown inside the description. SVG is left out on purpose: it can carry script. */
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;
@@ -37,7 +37,7 @@ export function describeFile(contentType: string): FileKind {
   return FILE_KINDS[contentType] ?? { badge: 'FILE', label: 'File', tone: 'neutral' };
 }
 
-export function isImageType(contentType: string): boolean {
+function isImageType(contentType: string): boolean {
   return (IMAGE_TYPES as readonly string[]).includes(contentType);
 }
 

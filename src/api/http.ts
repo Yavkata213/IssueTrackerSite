@@ -48,7 +48,7 @@ async function errorBodyOf(failure: unknown): Promise<unknown> {
   }
 }
 
-/** Every failure becomes an ApiError, so pages treat the server like the mock. */
+/** Every failure becomes an ApiError, so pages handle one kind of failure. */
 async function toApiError(failure: unknown): Promise<ApiError> {
   const body = await errorBodyOf(failure);
   if (!isErrorBody(body)) return new ApiError('UNAVAILABLE', UNREACHABLE);

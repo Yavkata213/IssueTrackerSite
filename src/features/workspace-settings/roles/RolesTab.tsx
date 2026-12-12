@@ -1,5 +1,4 @@
 import LockIcon from '@mui/icons-material/Lock';
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import { useState } from 'react';
@@ -158,11 +157,6 @@ export function RolesTab({ workspace, roles, catalog, canEdit, canAssign, patchD
           title="Workspace roles"
           addLabel="Add role"
           onAdd={canEdit ? add : undefined}
-          footer={
-            <Alert severity="info" sx={{ py: '3px' }}>
-              Workspace roles cover organisation-wide actions. Access to a section’s issues is set under Section roles.
-            </Alert>
-          }
         >
           {roles.map((role) => (
             <ListPanelItem

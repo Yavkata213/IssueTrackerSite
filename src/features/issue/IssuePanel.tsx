@@ -82,7 +82,6 @@ function PanelContent({ issueKey, onClose, onChanged }: Omit<IssuePanelProps, 'o
               key={issue.id}
               detail={data}
               size="panel"
-              onSaveDescription={(description) => actions.patch({ description })}
               onUpload={actions.upload}
               onRemoveAttachment={actions.removeAttachment}
               onNotice={setNotice}

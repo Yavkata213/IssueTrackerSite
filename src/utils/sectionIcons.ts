@@ -28,7 +28,3 @@ export const SECTION_ICON_NAMES = [
 ] as const;
 
 export type SectionIconName = (typeof SECTION_ICON_NAMES)[number];
-
-export function isSectionIconName(value: string): value is SectionIconName {
-  return (SECTION_ICON_NAMES as readonly string[]).includes(value);
-}

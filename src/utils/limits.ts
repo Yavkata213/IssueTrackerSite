@@ -22,5 +22,6 @@ export const LIMITS = {
   passwordMax: 72,
   issueTitle: 200,
   commentBody: 5000,
+  presetName: 120,
   effortHoursMax: 999,
 } as const;

@@ -10,7 +10,7 @@ type AuthState = Pick<AuthContextValue, 'status' | 'user'>;
 /**
  * Knows who is signed in. The access token lives only in memory (in `src/api`), never in
  * `localStorage` or `sessionStorage`. After a reload the refresh cookie restores the session of a
- * backend account; a demo account of the mock is signed out.
+ * backend account.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: 'loading', user: null });

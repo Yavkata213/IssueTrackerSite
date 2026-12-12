@@ -12,7 +12,7 @@ import {
 } from '../../api';
 import { useWorkspace } from '../../app/workspaceContext';
 import type { Attachment, IssueComment, IssueDetailData, IssuePatch } from '../../types';
-import { useGatheredReload, useIssueViewers, useLiveSection } from '../live';
+import { changesAccess, useGatheredReload, useIssueViewers, useLiveSection, useWorkspaceEvents } from '../live';
 
 /**
  * The comments after one was deleted, by the rule the server applies: a comment with replies stays as a deleted
@@ -95,19 +95,22 @@ export function useIssueDetail(
   const sectionId = data?.issue.sectionId;
   const issueId = data?.issue.id;
 
-  // Other people's changes load the issue again. The description is kept as it is on this page: it is being
-  // typed here, and the copy from the server would overwrite it.
+  // Other people's changes load the issue again, and so does a change of roles or membership, which may have taken the
+  // issue away (then it is gone: not found). The description is kept as it is on this page: it is being typed here,
+  // and the copy from the server would overwrite it.
   const reloadFromServer = useGatheredReload(() => {
     getIssueDetail(workspaceId, issueKey)
       .then((fresh) => {
-        if (!fresh) return;
-        setData((current) => (current ? { ...fresh, issue: { ...fresh.issue, description: current.issue.description } } : fresh));
+        setData((current) => (current && fresh ? { ...fresh, issue: { ...fresh.issue, description: current.issue.description } } : fresh));
       })
       .catch(() => undefined);
   });
   useLiveSection(workspaceId, sectionId, (event) => {
     if (event.type === 'reconnected') reloadFromServer();
     else if (event.type === 'change' && event.actorId !== currentUser.id && (event.entityType !== 'ISSUE' || event.entityId === issueId)) reloadFromServer();
+  });
+  useWorkspaceEvents((event) => {
+    if (changesAccess(event)) reloadFromServer();
   });
   const viewers = useIssueViewers(workspaceId, sectionId, issueId);
 

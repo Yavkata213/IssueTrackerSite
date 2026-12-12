@@ -1,22 +1,21 @@
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { useCallback, useEffect, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { ApiError, getErrorMessage, getWorkspaceSettings } from '../../api';
+import { getWorkspaceSettings } from '../../api';
+import { useGatheredReload, useWorkspaceEvents } from '../live';
 import { paths } from '../../app/paths';
 import type { WorkspaceSettingsTab } from '../../app/paths';
 import { useWorkspace } from '../../app/workspaceContext';
-import { ErrorToast, LoadError } from '../../components/common';
-import { SettingsTabSelect } from '../../components/settings';
+import { useNotice, LoadError } from '../../components/common';
+import { SettingsTabSelect, useSettingsData } from '../../components/settings';
 import { PageLayout } from '../../layout/PageLayout';
 import { thinScrollbar } from '../../theme';
-import type { Workspace, WorkspaceSettingsData } from '../../types';
+import type { Workspace } from '../../types';
 import { hasPermission, PERMISSION } from '../../utils/permissions';
 import { GeneralTab } from './general/GeneralTab';
 import { MembersTab } from './members/MembersTab';
 import { RolesTab } from './roles/RolesTab';
 import { WORKSPACE_SETTINGS_TABS } from './tabs';
-import type { PatchWorkspaceData } from './types';
 
 function parseTab(value: string | null): WorkspaceSettingsTab {
   return value === 'roles' || value === 'members' ? value : 'general';
@@ -33,32 +32,15 @@ function WorkspaceSettingsContent() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = parseTab(searchParams.get('tab'));
 
-  const [data, setData] = useState<WorkspaceSettingsData | undefined>(undefined);
-  const [forbidden, setForbidden] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const [notice, setNotice] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    getWorkspaceSettings(workspace.id)
-      .then((result) => {
-        if (!cancelled) setData(result);
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        if (error instanceof ApiError && error.code === 'FORBIDDEN') setForbidden(true);
-        else setLoadError(getErrorMessage(error));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [workspace.id, attempt]);
-
-  const patchData: PatchWorkspaceData = useCallback(
-    (update) => setData((prev) => (prev ? update(prev) : prev)),
-    [],
+  const { data, forbidden, loadError, retry, refresh, patch: patchData } = useSettingsData(workspace.id, () =>
+    getWorkspaceSettings(workspace.id),
   );
+  const { setNotice, toast } = useNotice();
+
+  // Other people change roles, members or the workspace itself: load the settings again without a word. A lost
+  // permission locks the forms (they follow `permissions`), a lost right to the page shows "No access".
+  const reloadSettings = useGatheredReload(refresh);
+  useWorkspaceEvents(reloadSettings);
 
   const handleSaved = (saved: Workspace) => {
     patchData((current) => ({ ...current, workspace: saved }));
@@ -81,15 +63,12 @@ function WorkspaceSettingsContent() {
       <PageLayout breadcrumbs={[{ label: workspace.name }, { label: 'Workspace settings' }]}>
         <LoadError
           message={loadError}
-          onRetry={() => {
-            setLoadError(null);
-            setAttempt((value) => value + 1);
-          }}
+          onRetry={retry}
         />
       </PageLayout>
     );
   }
-  if (data === undefined) {
+  if (data === undefined || data === null) {
     return <PageLayout breadcrumbs={[{ label: workspace.name }, { label: 'Workspace settings' }]}>{null}</PageLayout>;
   }
 
@@ -145,7 +124,7 @@ function WorkspaceSettingsContent() {
               canAssign={hasPermission(permissions, PERMISSION.workspaceMembersAssignRoles)}
               patchData={patchData}
               onNotice={setNotice}
-              onMembersChanged={() => setAttempt((value) => value + 1)}
+              onMembersChanged={refresh}
             />
           </Box>
         )}
@@ -161,7 +140,7 @@ function WorkspaceSettingsContent() {
           </Box>
         )}
       </Box>
-      <ErrorToast message={notice} onClose={() => setNotice(null)} />
+      {toast}
     </PageLayout>
   );
 }

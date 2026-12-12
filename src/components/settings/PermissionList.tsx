@@ -109,18 +109,23 @@ export function PermissionList({ catalog, enabled, disabled, onChange, onReset, 
             <Box key={group.id} component="section" aria-label={group.label}>
               <Box
                 sx={{
-                  minHeight: 62,
-                  px: 3,
+                  minHeight: 60,
+                  pl: '21px',
+                  pr: 3,
+                  mt: '-1px',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 2,
                   bgcolor: 'surface.groupHeader',
+                  borderLeft: 3,
+                  borderLeftColor: 'primary.main',
+                  borderTop: 2,
                   borderBottom: 1,
-                  borderColor: 'divider',
+                  borderColor: 'text.disabled',
                 }}
               >
                 <Box sx={{ flex: 1 }}>
-                  <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                  <Typography sx={{ fontSize: 15, lineHeight: '22px', fontWeight: 700, color: 'primary.main' }}>
                     {group.label}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
@@ -143,9 +148,7 @@ export function PermissionList({ catalog, enabled, disabled, onChange, onReset, 
                   sx={{ minHeight: 52, px: 3, display: 'flex', alignItems: 'center', gap: 2, borderBottom: 1, borderColor: 'divider' }}
                 >
                   <Box sx={{ flex: 1 }}>
-                    <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                      {item.name}
-                    </Typography>
+                    <Typography sx={{ fontSize: 14, lineHeight: '20px', fontWeight: 400 }}>{item.name}</Typography>
                     <Typography variant="caption" color="text.secondary">
                       {item.description}
                     </Typography>

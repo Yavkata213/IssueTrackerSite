@@ -15,7 +15,7 @@ import { getErrorMessage } from '../../api/errors';
 import type { RoleMember, User } from '../../types';
 import { formatShortDate } from '../../utils/dates';
 import { LIMITS } from '../../utils/limits';
-import { ConfirmDialog, ErrorToast, LoadError, SidePanel, SidePanelBody, SidePanelHeader, UserAvatar } from '../common';
+import { ConfirmDialog, useNotice, LoadError, SidePanel, SidePanelBody, SidePanelHeader, UserAvatar } from '../common';
 
 /** What the panel needs from the page: the four calls behind the list, so one panel serves section and workspace roles. */
 export interface RoleMembersSource {
@@ -71,7 +71,7 @@ function PanelContent({
   const [search, setSearch] = useState('');
   const [toRemove, setToRemove] = useState<User | null>(null);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { setNotice, toast } = useNotice();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -214,7 +214,7 @@ function PanelContent({
         onConfirm={remove}
         onClose={() => setToRemove(null)}
       />
-      <ErrorToast message={notice} onClose={() => setNotice(null)} />
+      {toast}
     </>
   );
 }

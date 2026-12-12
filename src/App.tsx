@@ -8,7 +8,12 @@ import { ResetPasswordPage } from './features/auth/ResetPasswordPage';
 import { SignInPage } from './features/auth/SignInPage';
 import { SignUpPage } from './features/auth/SignUpPage';
 import { VerifyEmailPage } from './features/auth/VerifyEmailPage';
+import { AssignedPage } from './features/assigned/AssignedPage';
+import { InboxPage } from './features/inbox/InboxPage';
+import { InboxSettingsPage } from './features/inbox/InboxSettingsPage';
 import { IssuePage } from './features/issue/IssuePage';
+import { PresetPage } from './features/presets/PresetPage';
+import { PresetsPage } from './features/presets/PresetsPage';
 import { NotFoundPage } from './features/not-found/NotFoundPage';
 import { PlaceholderPage } from './features/placeholder/PlaceholderPage';
 import { SectionIssuesPage } from './features/section-issues/SectionIssuesPage';
@@ -41,9 +46,12 @@ function App() {
         <Route path={routePatterns.section} element={<SectionIssuesPage />} />
         <Route path={routePatterns.issue} element={<IssuePage />} />
         <Route path={routePatterns.sectionSettings} element={<SectionSettingsPage />} />
-        <Route path={paths.inbox} element={<PlaceholderPage title="Inbox" />} />
-        <Route path={paths.assigned} element={<PlaceholderPage title="Assigned to me" />} />
-        <Route path={paths.presets} element={<PlaceholderPage title="Presets" />} />
+        <Route path={paths.inbox} element={<InboxPage />} />
+        <Route path={paths.inboxSettings} element={<InboxSettingsPage />} />
+        <Route path={paths.assigned} element={<AssignedPage />} />
+        <Route path={paths.presets} element={<PresetsPage />} />
+        <Route path={routePatterns.sharedPreset} element={<PresetPage />} />
+        <Route path={routePatterns.preset} element={<PresetPage />} />
         <Route path={paths.auditLog} element={<PlaceholderPage title="Audit log" />} />
         <Route path={paths.workspaceSettings} element={<WorkspaceSettingsPage />} />
         <Route path="*" element={<NotFoundPage />} />

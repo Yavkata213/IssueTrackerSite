@@ -6,3 +6,6 @@ const SECTION_KEY_PATTERN = /^[A-Za-z]{2,5}$/;
 export function isValidSectionKey(value: string): boolean {
   return SECTION_KEY_PATTERN.test(value);
 }
+
+/** An issue id such as IT-152: the section key and the number. Group 1 is the key, group 2 the number. */
+export const ISSUE_KEY_PATTERN = /^([A-Za-z]{2,5})-(\d{1,9})$/;

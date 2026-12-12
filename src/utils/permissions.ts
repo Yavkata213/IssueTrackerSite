@@ -1,6 +1,11 @@
 // Permission keys the UI checks. They must match the keys of the permission catalog
 // (`permissions.key` in docs/schema.sql). The catalog itself comes from the API.
 export const PERMISSION = {
+  /**
+   * Only the section's default Member role shows it: when on, everyone in the workspace sees the section, even
+   * without `workspace.sections.view`. Any other role in the section already lets its holder see it.
+   */
+  sectionView: 'section.view',
   /** Implied by every other section permission. */
   issueCreate: 'issue.create',
   issueEdit: 'issue.edit',
@@ -52,8 +57,8 @@ export function hasPermission(granted: readonly string[], key: PermissionKey): b
 
 /**
  * Permissions that are switched on by others: `View members` comes with every other member permission,
- * `View all sections` with every other workspace section permission, and `View the section` with every
- * other section permission (the backend applies the same rules when it saves a role).
+ * and `View all sections` with every other workspace section permission (the backend applies the same
+ * rules when it saves a role).
  */
 const IMPLIED: Record<string, (key: string) => boolean> = {
   [PERMISSION.workspaceMembersView]: (key) => key.startsWith('workspace.members.'),

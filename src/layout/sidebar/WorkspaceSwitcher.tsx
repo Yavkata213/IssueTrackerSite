@@ -1,20 +1,43 @@
+import EmailOutlinedIcon from '@mui/icons-material/EmailOutlined';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
+import Divider from '@mui/material/Divider';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import Typography from '@mui/material/Typography';
-import { startTransition, useState } from 'react';
+import { startTransition, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { listMyInvitations } from '../../api';
 import { paths } from '../../app/paths';
 import { useWorkspace } from '../../app/workspaceContext';
-import { WorkspaceLogo } from '../../components/common';
+import { CountBadge, WorkspaceLogo } from '../../components/common';
+import type { MyInvitation } from '../../types';
+import { InvitationsDialog } from './InvitationsDialog';
 
 /** Current workspace card at the top of the sidebar. Opens a menu to switch workspace. */
 export function WorkspaceSwitcher() {
-  const { workspace, workspaces, selectWorkspace } = useWorkspace();
+  const { workspace, workspaces, selectWorkspace, enterWorkspace } = useWorkspace();
   const navigate = useNavigate();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [invitations, setInvitations] = useState<MyInvitation[]>([]);
+  const [invitationsOpen, setInvitationsOpen] = useState(false);
+
+  // Asked again every time the menu opens, so the count is current without polling.
+  useEffect(() => {
+    if (!anchor && !invitationsOpen) return;
+    let cancelled = false;
+    listMyInvitations()
+      .then((result) => {
+        if (!cancelled) setInvitations(result);
+      })
+      .catch(() => {
+        // The menu still works without the list.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [anchor, invitationsOpen]);
 
   return (
     <>
@@ -77,7 +100,30 @@ export function WorkspaceSwitcher() {
             </Box>
           </MenuItem>
         ))}
+        <Divider />
+        <MenuItem
+          onClick={() => {
+            setAnchor(null);
+            setInvitationsOpen(true);
+          }}
+          sx={{ gap: 1.5 }}
+        >
+          <EmailOutlinedIcon fontSize="small" sx={{ color: 'action.active' }} />
+          <Typography variant="body2" sx={{ flex: 1 }}>
+            Invitations
+          </Typography>
+          {invitations.length > 0 && <CountBadge count={invitations.length} />}
+        </MenuItem>
       </Menu>
+      <InvitationsDialog
+        open={invitationsOpen}
+        invitations={invitations}
+        onClose={() => setInvitationsOpen(false)}
+        onJoined={(workspaceId) => {
+          setInvitationsOpen(false);
+          enterWorkspace(workspaceId, () => navigate(paths.home));
+        }}
+      />
     </>
   );
 }

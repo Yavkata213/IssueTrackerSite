@@ -16,10 +16,10 @@ import { alpha } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { getErrorMessage, listWorkspaceMembers, resendInvitation, revokeInvitation } from '../../../api';
-import { ConfirmDialog, ErrorToast, LoadError } from '../../../components/common';
+import { useGatheredReload, useWorkspaceEvents } from '../../live';
+import { ConfirmDialog, useNotice, LoadError } from '../../../components/common';
 import type {
   InvitationInfo,
-  InvitationSent,
   MemberSort,
   MemberStatusFilter,
   RoleDetail,
@@ -30,7 +30,6 @@ import type {
 import { LIMITS } from '../../../utils/limits';
 import { hasPermission, PERMISSION } from '../../../utils/permissions';
 import { AddUserDialog } from './AddUserDialog';
-import { InvitationLinkDialog } from './InvitationLinkDialog';
 import { MembersTable } from './MembersTable';
 
 const PAGE_SIZE = 10;
@@ -132,8 +131,7 @@ export function MembersTab({ workspaceId, roles, sections, permissions, defaultR
   const [result, setResult] = useState<{ key: string; page: WorkspaceMemberPage } | null>(null);
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
   const [adding, setAdding] = useState(false);
-  const [sent, setSent] = useState<InvitationSent | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const { setNotice: setToast, toast } = useNotice('success');
   const [revoking, setRevoking] = useState<InvitationInfo | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -174,11 +172,14 @@ export function MembersTab({ workspaceId, roles, sections, permissions, defaultR
   const counts = page?.counts;
   const canInvite = hasPermission(permissions, PERMISSION.workspaceMembersInvite);
   const reload = () => setAttempt((value) => value + 1);
+  // Other people invite, remove or give roles: the table is loaded again (it keeps the filters and shows no spinner
+  // over the old rows until the new ones arrive).
+  const reloadForOthers = useGatheredReload(reload);
+  useWorkspaceEvents(reloadForOthers);
 
   const resend = (invitation: InvitationInfo) => {
     resendInvitation(workspaceId, invitation.id)
-      .then((result) => {
-        setSent(result);
+      .then(() => {
         setToast(`Invitation sent again to ${invitation.email}`);
         reload();
       })
@@ -353,12 +354,10 @@ export function MembersTab({ workspaceId, roles, sections, permissions, defaultR
         defaultRoleId={defaultRoleId}
         onClose={() => setAdding(false)}
         onSent={(result) => {
-          setSent(result);
           setToast(`Invitation sent to ${result.invitation.email}`);
           reload();
         }}
       />
-      <InvitationLinkDialog sent={sent} onClose={() => setSent(null)} />
       <ConfirmDialog
         open={revoking !== null}
         title="Withdraw invitation?"
@@ -369,7 +368,7 @@ export function MembersTab({ workspaceId, roles, sections, permissions, defaultR
         onConfirm={revoke}
         onClose={() => setRevoking(null)}
       />
-      <ErrorToast message={toast} severity="success" onClose={() => setToast(null)} />
+      {toast}
     </Box>
   );
 }

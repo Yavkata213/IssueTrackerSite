@@ -8,23 +8,24 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { createIssue, createStatus, deleteStatus, getErrorMessage, getSectionBoard, moveIssue, reorderStatuses, updateStatus } from '../../api';
 import { paths } from '../../app/paths';
 import { useWorkspace } from '../../app/workspaceContext';
-import { ConfirmDialog, ErrorToast, LoadError } from '../../components/common';
+import { ConfirmDialog, useNotice, LoadError } from '../../components/common';
 import { PageLayout } from '../../layout/PageLayout';
 import type { IssueDetailData, SectionBoardData, Status } from '../../types';
 import { isOverdue } from '../../utils/dates';
 import { hasPermission, PERMISSION } from '../../utils/permissions';
 import { isValidSectionKey } from '../../utils/sectionKey';
 import { IssuePanel } from '../issue/IssuePanel';
-import { useGatheredReload, useLiveSection } from '../live';
+import { useIssuePanel } from '../issue/useIssuePanel';
+import { changesAccess, useGatheredReload, useLiveSection, useWorkspaceEvents } from '../live';
 import { BoardView } from './board/BoardView';
+import { GroupedBoard } from './board/GroupedBoard';
 import { StatusEditDialog } from './board/StatusEditDialog';
-import { EMPTY_FILTERS, filterIssues, formatIssueId } from './filters';
+import { countDialogFilters, EMPTY_FILTERS, filterIssues, formatIssueId } from './filters';
 import type { IssueFilterState } from './filters';
 import { IssueToolbar } from './IssueToolbar';
 import type { GroupBy, IssueView } from './IssueToolbar';
+import { SectionFilterDialog } from './SectionFilterDialog';
 import { TableView } from './table/TableView';
-
-const ISSUE_KEY = /^[A-Za-z]{2,5}-\d{1,9}$/;
 
 function parseView(value: string | null): IssueView {
   return value === 'table' ? 'table' : 'board';
@@ -48,9 +49,10 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
   const [data, setData] = useState<SectionBoardData | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { setNotice, toast } = useNotice();
   const [filters, setFilters] = useState<IssueFilterState>(EMPTY_FILTERS);
   const [groupBy, setGroupBy] = useState<GroupBy>('status');
+  const [filterOpen, setFilterOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -75,39 +77,27 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
 
   const sectionId = data?.section.id;
 
-  // Other people's changes (not your own: the board already shows those) load the board again.
+  // Other people's changes (not your own: the board already shows those) load the board again, and so does a change
+  // of roles or membership, which may have taken the section away (then the board is gone: not found).
   const reloadBoard = useGatheredReload(() => {
     getSectionBoard(workspace.id, sectionKey)
-      .then((fresh) => {
-        if (fresh) setData(fresh);
-      })
+      .then(setData)
       .catch(() => undefined);
+  });
+  useWorkspaceEvents((event) => {
+    if (changesAccess(event)) reloadBoard();
   });
   useLiveSection(workspace.id, sectionId, (event) => {
     if (event.type === 'reconnected' || (event.type === 'change' && event.actorId !== currentUser.id)) reloadBoard();
   });
 
   // The issue panel: `?issue=IT-142`. Only an issue of this section is opened.
-  const issueParam = searchParams.get('issue');
-  const openIssueKey =
-    issueParam !== null && ISSUE_KEY.test(issueParam) && issueParam.split('-')[0].toUpperCase() === sectionKey.toUpperCase()
-      ? issueParam.toUpperCase()
-      : null;
-  // The panel keeps showing the last issue while it slides out.
-  const [panelKey, setPanelKey] = useState(openIssueKey);
-  if (openIssueKey !== null && openIssueKey !== panelKey) setPanelKey(openIssueKey);
+  const panel = useIssuePanel((issueKey) => issueKey.split('-')[0] === sectionKey.toUpperCase());
 
   const openIssue = (issueId: string) => {
     const issue = data?.issues.find((i) => i.id === issueId);
     if (!data || !issue) return;
-    const next = new URLSearchParams(searchParams);
-    next.set('issue', formatIssueId(data.section.key, issue.number));
-    setSearchParams(next);
-  };
-  const closeIssue = () => {
-    const next = new URLSearchParams(searchParams);
-    next.delete('issue');
-    setSearchParams(next, { replace: true });
+    panel.open(formatIssueId(data.section.key, issue.number));
   };
 
   /** The panel changed an issue: the board shows what the server now has. */
@@ -138,7 +128,7 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
         })
         .catch(() => undefined);
     },
-    [workspace.id, sectionKey],
+    [workspace.id, sectionKey, setNotice],
   );
 
   const handleMoveIssue = useCallback(
@@ -186,19 +176,19 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
   const [deletingStatus, setDeletingStatus] = useState<Status | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
-  /** Creates the issue in the column and shows it at the bottom; a failure is shown and rethrown so the card stays open. */
+  /** Creates the issue in the column and shows it at the top; a failure is shown and rethrown so the card stays open. */
   const handleCreateIssue = useCallback(
     async (statusId: string, title: string) => {
       if (!sectionId) return;
       try {
         const created = await createIssue(workspace.id, sectionId, { statusId, title });
-        setData((prev) => (prev ? { ...prev, issues: [...prev.issues, created] } : prev));
+        setData((prev) => (prev ? { ...prev, issues: [created, ...prev.issues] } : prev));
       } catch (error) {
         setNotice(getErrorMessage(error));
         throw error;
       }
     },
-    [workspace.id, sectionId],
+    [workspace.id, sectionId, setNotice],
   );
 
   /** Adds a column with a free default name, then opens it for renaming. */
@@ -215,7 +205,7 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
         setEditingStatus(created);
       })
       .catch((error: unknown) => setNotice(getErrorMessage(error)));
-  }, [workspace.id, sectionId, data, theme]);
+  }, [workspace.id, sectionId, data, theme, setNotice]);
 
   const handleSaveStatus = useCallback(
     async (status: Status, values: { name: string; color: string }) => {
@@ -321,6 +311,8 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
             filters={filters}
             onFiltersChange={setFilters}
             overdueCount={overdueCount}
+            dialogFilterCount={countDialogFilters(filters)}
+            onOpenFilter={() => setFilterOpen(true)}
             view={view}
             onViewChange={setView}
             groupBy={groupBy}
@@ -329,7 +321,17 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
         </Box>
       </Box>
       <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', mt: view === 'board' ? 3 : '13px', pb: view === 'board' ? '34px' : 3 }}>
-        {view === 'board' ? (
+        {view === 'board' && groupBy !== 'status' ? (
+          <GroupedBoard
+            section={section}
+            statuses={data.statuses}
+            categories={data.categories}
+            members={data.members}
+            issues={visibleIssues}
+            groupBy={groupBy}
+            onOpenIssue={openIssue}
+          />
+        ) : view === 'board' ? (
           <BoardView
             sectionKey={section.key}
             statuses={data.statuses}
@@ -350,8 +352,10 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
           />
         ) : (
           <TableView
-            sectionKey={section.key}
+            section={section}
             statuses={data.statuses}
+            members={data.members}
+            groupBy={groupBy}
             issues={visibleIssues}
             categoriesById={maps.categoriesById}
             usersById={maps.usersById}
@@ -359,9 +363,17 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
           />
         )}
       </Box>
-      {panelKey && (
-        <IssuePanel open={openIssueKey !== null} issueKey={panelKey} onClose={closeIssue} onChanged={handleIssueChanged} />
+      {panel.panelKey && (
+        <IssuePanel open={panel.openKey !== null} issueKey={panel.panelKey} onClose={panel.close} onChanged={handleIssueChanged} />
       )}
+      <SectionFilterDialog
+        open={filterOpen}
+        filters={filters}
+        people={data.members}
+        categories={data.categories}
+        onApply={setFilters}
+        onClose={() => setFilterOpen(false)}
+      />
       <StatusEditDialog status={editingStatus} onSave={handleSaveStatus} onClose={() => setEditingStatus(null)} />
       <ConfirmDialog
         open={deletingStatus !== null}
@@ -373,7 +385,7 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
         onConfirm={confirmDeleteStatus}
         onClose={() => setDeletingStatus(null)}
       />
-      <ErrorToast message={notice} onClose={() => setNotice(null)} />
+      {toast}
     </PageLayout>
   );
 }

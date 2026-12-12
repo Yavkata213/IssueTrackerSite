@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { followIssue } from '../../api';
 import type { LiveViewer } from '../../api';
 
-/** Who has the issue open right now, yourself included (sorted by name). Empty for the demo accounts. */
+/** Who has the issue open right now, yourself included (sorted by name). */
 export function useIssueViewers(workspaceId: string, sectionId: string | undefined, issueId: string | undefined): LiveViewer[] {
   const [viewers, setViewers] = useState<LiveViewer[]>([]);
 

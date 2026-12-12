@@ -1,23 +1,22 @@
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { useCallback, useEffect, useState } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
-import { ApiError, getErrorMessage, getSectionSettings } from '../../api';
+import { getSectionSettings } from '../../api';
+import { changesAccess, useGatheredReload, useWorkspaceEvents } from '../live';
 import { paths } from '../../app/paths';
 import type { SettingsTab } from '../../app/paths';
 import { useWorkspace } from '../../app/workspaceContext';
-import { ErrorToast, LoadError } from '../../components/common';
-import { SettingsTabSelect } from '../../components/settings';
+import { BackButton, useNotice, LoadError } from '../../components/common';
+import { SettingsTabSelect, useSettingsData } from '../../components/settings';
 import { PageLayout } from '../../layout/PageLayout';
 import { thinScrollbar } from '../../theme';
-import type { Section, SectionSettingsData } from '../../types';
+import type { Section } from '../../types';
 import { hasPermission, PERMISSION } from '../../utils/permissions';
 import { isValidSectionKey } from '../../utils/sectionKey';
 import { CategoryTab } from './category/CategoryTab';
 import { GeneralTab } from './general/GeneralTab';
 import { MembersRolesTab } from './members/MembersRolesTab';
 import { SETTINGS_TABS } from './tabs';
-import type { PatchSettingsData } from './types';
 
 function parseTab(value: string | null): SettingsTab {
   return value === 'members' || value === 'category' ? value : 'general';
@@ -47,39 +46,19 @@ function SectionSettingsContent({ sectionKey }: { sectionKey: string }) {
   const tab = parseTab(searchParams.get('tab'));
   const keyIsValid = isValidSectionKey(sectionKey);
 
-  const [data, setData] = useState<SectionSettingsData | null | undefined>(undefined);
-  const [forbidden, setForbidden] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const [notice, setNotice] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (keyIsValid) {
-      getSectionSettings(workspace.id, sectionKey)
-        .then((result) => {
-          if (!cancelled) setData(result);
-        })
-        .catch((error: unknown) => {
-          if (cancelled) return;
-          if (error instanceof ApiError && error.code === 'FORBIDDEN') setForbidden(true);
-          else setLoadError(getErrorMessage(error));
-        });
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [workspace.id, sectionKey, keyIsValid, attempt]);
-
-  const retry = () => {
-    setLoadError(null);
-    setAttempt((value) => value + 1);
-  };
-
-  const patchData: PatchSettingsData = useCallback(
-    (update) => setData((prev) => (prev ? update(prev) : prev)),
-    [],
+  const { data, forbidden, loadError, retry, refresh, patch: patchData } = useSettingsData(
+    `${workspace.id}/${sectionKey}`,
+    () => getSectionSettings(workspace.id, sectionKey),
+    keyIsValid,
   );
+  const { setNotice, toast } = useNotice();
+
+  // Other people change the section, its roles or who may do what: load the settings again without a word. A lost
+  // permission locks the forms (they follow `permissions`), a lost right to the page shows "No access".
+  const reloadSettings = useGatheredReload(refresh);
+  useWorkspaceEvents((event) => {
+    if (changesAccess(event)) reloadSettings();
+  });
 
   const handleSectionSaved = (section: Section) => {
     patchData((current) => ({ ...current, section }));
@@ -133,9 +112,12 @@ function SectionSettingsContent({ sectionKey }: { sectionKey: string }) {
   return (
     <PageLayout breadcrumbs={[{ label: workspace.name }, { label: section.name }, { label: 'Settings' }]}>
       <Box sx={{ pt: '30px', flexShrink: 0 }}>
-        <Typography variant="h1" component="h1">
-          {section.name} settings
-        </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+          <Typography variant="h1" component="h1">
+            {section.name} settings
+          </Typography>
+          <BackButton to={paths.section(section.key)} label="Back to section" />
+        </Box>
         <Typography variant="body2" color="text.secondary">
           {tabInfo.description}
         </Typography>
@@ -166,7 +148,7 @@ function SectionSettingsContent({ sectionKey }: { sectionKey: string }) {
             canEdit={hasPermission(permissions, PERMISSION.membersManage)}
             patchData={patchData}
             onNotice={setNotice}
-            onMembersChanged={() => setAttempt((value) => value + 1)}
+            onMembersChanged={refresh}
           />
         </Box>
         <Box sx={panel('category')}>
@@ -180,7 +162,7 @@ function SectionSettingsContent({ sectionKey }: { sectionKey: string }) {
           />
         </Box>
       </Box>
-      <ErrorToast message={notice} onClose={() => setNotice(null)} />
+      {toast}
     </PageLayout>
   );
 }

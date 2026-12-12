@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { isServerSession, openLiveDoc } from '../../api';
+import { openLiveDoc } from '../../api';
 import type { LiveDocHandle } from '../../api';
 import type { EditorCollab } from '../../components/editor';
 import { seedUpdate, storedText } from '../../components/editor';
@@ -10,7 +10,7 @@ import { getAvatarColorIndex } from '../../utils/avatar';
 const CURSOR_COLORS = ['#c2410c', '#0f766e', '#7c3aed', '#be123c', '#1d4ed8', '#4d7c0f', '#a21caf', '#b45309'];
 
 export interface LiveDescription {
-  /** The shared text, once it is loaded; `null` until then and for demo accounts (no live text). */
+  /** The shared text, once it is loaded; `null` until then. */
   collab: EditorCollab | null;
   /** Whether this person may change the text; known with `collab`. */
   canEdit: boolean;
@@ -35,10 +35,8 @@ export function useLiveDescription(
   const [offline, setOffline] = useState(false);
   // Counts the times the text was replaced on the server: each one opens it again.
   const [generation, setGeneration] = useState(0);
-  const enabled = isServerSession();
 
   useEffect(() => {
-    if (!enabled) return undefined;
     const cursorUser = { name: user.displayName, color: CURSOR_COLORS[getAvatarColorIndex(user.id, CURSOR_COLORS.length)] };
     const handle: LiveDocHandle = openLiveDoc({
       workspaceId,
@@ -67,7 +65,7 @@ export function useLiveDescription(
     };
     // The stored text and the callbacks are read when the text is opened; a new issue opens another text.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, workspaceId, sectionId, issueId, user.id, generation]);
+  }, [workspaceId, sectionId, issueId, user.id, generation]);
 
   // One object per opened text: the editor is rebuilt when it changes.
   const collab = useMemo<EditorCollab | null>(

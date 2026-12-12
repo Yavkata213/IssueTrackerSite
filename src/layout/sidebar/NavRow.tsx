@@ -5,7 +5,8 @@ import { NavLink } from 'react-router-dom';
 
 interface NavRowProps {
   selected: boolean;
-  icon: ReactNode;
+  /** Left of the label; a row without one starts with its text. */
+  icon?: ReactNode;
   label: string;
   /** Shown at the right edge, e.g. the unread count. */
   trailing?: ReactNode;
@@ -25,7 +26,7 @@ export function NavRow({ selected, icon, label, trailing, to }: NavRowProps) {
 
   const content = (
     <>
-      <Box className="nav-icon">{icon}</Box>
+      {icon && <Box className="nav-icon">{icon}</Box>}
       <Box
         component="span"
         sx={{

@@ -7,8 +7,9 @@ import {
   CategoryChips,
   DueDateLabel,
   PriorityChip,
+  SectionIcon,
 } from '../../../components/common';
-import type { Category, IssueListItem, User } from '../../../types';
+import type { Category, IssueListItem, Section, User } from '../../../types';
 import { formatEffort } from '../../../utils/effort';
 
 interface IssueCardProps {
@@ -17,10 +18,12 @@ interface IssueCardProps {
   issueKey: string;
   categories: Category[];
   assignees: User[];
+  /** Boards that mix sections show the section's icon in front of the id. */
+  section?: Pick<Section, 'icon' | 'name'>;
 }
 
 /** Presentational issue card of the board. Dragging is added by `SortableIssueCard`. */
-export function IssueCard({ issue, issueKey, categories, assignees }: IssueCardProps) {
+export function IssueCard({ issue, issueKey, categories, assignees, section }: IssueCardProps) {
   return (
     <Box
       sx={{
@@ -33,9 +36,12 @@ export function IssueCard({ issue, issueKey, categories, assignees }: IssueCardP
     >
       <Box sx={{ px: '14px', pt: '12px' }}>
         <Box sx={{ height: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Typography variant="caption" color="text.secondary">
-            {issueKey}
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'text.secondary' }}>
+            {section && <SectionIcon name={section.icon} titleAccess={section.name} sx={{ fontSize: 14 }} />}
+            <Typography variant="caption" color="text.secondary">
+              {issueKey}
+            </Typography>
+          </Box>
           <PriorityChip priority={issue.priority} showIcon />
         </Box>
         <Typography variant="body2" sx={{ mt: 1, pr: '54px', lineHeight: '18px', overflowWrap: 'anywhere' }}>

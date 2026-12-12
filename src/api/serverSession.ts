@@ -1,13 +1,13 @@
-// The session of an account that lives in the database. The access token (JWT) is kept in memory
-// only. The refresh token is in an httpOnly cookie this code cannot read; every refresh replaces it
-// and the old one stops working, so refreshes must never run side by side: the backend would take
-// the second one for a stolen token and end the session.
+// The session of an account. The access token (JWT) is kept in memory only. The refresh token is in an
+// httpOnly cookie this code cannot read; every refresh replaces it and the old one stops working, so
+// refreshes must never run side by side: the backend would take the second one for a stolen token and
+// end the session.
 
 import type { AxiosRequestConfig } from 'axios';
 import type { User } from '../types';
 import { ApiError } from './errors';
 import { request } from './http';
-import { endSession, setServerUser } from './session';
+import { endSession, setSessionActive } from './session';
 
 interface SessionResponse {
   accessToken: string;
@@ -24,7 +24,7 @@ let refreshing: Promise<User> | null = null;
 function keep(session: SessionResponse): User {
   accessToken = session.accessToken;
   accessTokenExpiresAt = Date.now() + session.expiresInSeconds * 1000;
-  setServerUser(session.user);
+  setSessionActive(true);
   return session.user;
 }
 
@@ -37,6 +37,20 @@ function oneTabAtATime<T>(task: () => Promise<T>): Promise<T> {
 
 export async function serverSignIn(email: string, password: string): Promise<User> {
   return keep(await request<SessionResponse>({ method: 'post', url: '/auth/sign-in', data: { email, password } }));
+}
+
+/**
+ * POST /auth/invitations/{token}/accept: for an invited email without an account. The backend creates the account,
+ * joins the workspace and starts the session, like a sign-in.
+ */
+export async function serverAcceptInvitation(token: string, displayName: string, password: string): Promise<User> {
+  return keep(
+    await request<SessionResponse>({
+      method: 'post',
+      url: `/auth/invitations/${encodeURIComponent(token)}/accept`,
+      data: { displayName, password },
+    }),
+  );
 }
 
 /** A new access token from the cookie. Callers that arrive while one is running share its result. */
@@ -69,7 +83,7 @@ export async function serverSignOut(): Promise<void> {
     // and the next reload restores the session.
   } finally {
     accessToken = null;
-    setServerUser(null);
+    setSessionActive(false);
   }
 }
 

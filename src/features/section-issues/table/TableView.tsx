@@ -3,7 +3,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Typography from '@mui/material/Typography';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   AssigneeGroup,
@@ -14,18 +14,23 @@ import {
   StatusDot,
 } from '../../../components/common';
 import { SCROLLBAR_SIZE, thinScrollbar } from '../../../theme';
-import type { Category, IssueListItem, Status, User } from '../../../types';
+import type { Category, IssueListItem, Section, Status, User } from '../../../types';
 import { formatEffort } from '../../../utils/effort';
+import { groupIssues } from '../../workspace-issues/groups';
 import { formatIssueId } from '../filters';
+import type { GroupBy } from '../IssueToolbar';
 
 // ID | Title | Category | Priority | Assignee | Due date | Effort
 const GRID_COLUMNS = '76px minmax(0, 1fr) 200px 140px 160px 240px 227px';
 const ROW_PADDING_LEFT = 24;
 
 interface TableViewProps {
-  sectionKey: string;
-  /** Groups in display order. */
+  section: Section;
   statuses: Status[];
+  /** People of the section: the groups when grouping by assignee. */
+  members: User[];
+  /** How the rows are grouped; null shows one group with everything. */
+  groupBy: GroupBy;
   /** Issues to show (already filtered). */
   issues: IssueListItem[];
   categoriesById: Map<string, Category>;
@@ -72,15 +77,20 @@ function Row({ children, height, sx, onOpen, label }: { children: ReactNode; hei
   );
 }
 
-/** Table view: issues grouped by status, collapsible groups, sticky header, scrollable body. */
-export function TableView({ sectionKey, statuses, issues, categoriesById, usersById, onOpenIssue }: TableViewProps) {
+/** Table view: issues in collapsible groups (status by default), sticky header, scrollable body. */
+export function TableView({ section, statuses, members, groupBy, issues, categoriesById, usersById, onOpenIssue }: TableViewProps) {
+  const sectionKey = section.key;
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const groups = useMemo(
+    () => groupIssues(issues, groupBy, [section], members, statuses),
+    [issues, groupBy, section, members, statuses],
+  );
 
-  const toggle = (statusId: string) =>
+  const toggle = (groupId: string) =>
     setCollapsed((prev) => {
       const next = new Set(prev);
-      if (next.has(statusId)) next.delete(statusId);
-      else next.add(statusId);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
       return next;
     });
 
@@ -108,17 +118,15 @@ export function TableView({ sectionKey, statuses, issues, categoriesById, usersB
       <Box
         sx={[{ flex: 1, minHeight: 0, overflowY: 'auto', scrollbarGutter: 'stable' }, thinScrollbar]}
       >
-        {statuses.map((status) => {
-          const groupIssues = issues
-            .filter((issue) => issue.statusId === status.id)
-            .sort((a, b) => a.boardPosition - b.boardPosition);
-          const isCollapsed = collapsed.has(status.id);
+        {groups.map((group) => {
+          const groupRows = [...group.issues].sort((a, b) => a.boardPosition - b.boardPosition);
+          const isCollapsed = collapsed.has(group.id);
           const Chevron = isCollapsed ? ChevronRightIcon : ExpandMoreIcon;
 
           return (
-            <Box key={status.id}>
+            <Box key={group.id}>
               <ButtonBase
-                onClick={() => toggle(status.id)}
+                onClick={() => toggle(group.id)}
                 aria-expanded={!isCollapsed}
                 sx={(theme) => ({
                   width: '100%',
@@ -132,14 +140,14 @@ export function TableView({ sectionKey, statuses, issues, categoriesById, usersB
                 })}
               >
                 <Chevron sx={{ color: 'action.active' }} />
-                <StatusDot color={status.color} />
+                {group.color && <StatusDot color={group.color} />}
                 <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                  {status.name}
+                  {group.title}
                 </Typography>
-                <CountBadge count={groupIssues.length} />
+                <CountBadge count={group.issues.length} />
               </ButtonBase>
               {!isCollapsed &&
-                groupIssues.map((issue) => (
+                groupRows.map((issue) => (
                   <Row
                     key={issue.id}
                     height={52}

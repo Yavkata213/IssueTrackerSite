@@ -19,12 +19,13 @@ export function DragHandleIcon() {
 }
 
 interface StatusColumnProps {
-  status: Status;
+  /** A status, or any group of the workspace-wide boards: only the name and the colour are shown. */
+  status: Pick<Status, 'name' | 'color'>;
   count: number;
-  canMoveLeft: boolean;
-  canMoveRight: boolean;
-  onMoveLeft: () => void;
-  onMoveRight: () => void;
+  canMoveLeft?: boolean;
+  canMoveRight?: boolean;
+  onMoveLeft?: () => void;
+  onMoveRight?: () => void;
   /** Creates an issue with this title in the column; without it (no `issue.create`) there is no + button. */
   onCreateIssue?: (title: string) => Promise<void>;
   /** Opens the name and colour dialog; without it (no `section.statuses.manage`) there is no column menu. */
@@ -39,10 +40,10 @@ interface StatusColumnProps {
 export function StatusColumn({
   status,
   count,
-  canMoveLeft,
-  canMoveRight,
-  onMoveLeft,
-  onMoveRight,
+  canMoveLeft = false,
+  canMoveRight = false,
+  onMoveLeft = () => undefined,
+  onMoveRight = () => undefined,
   onCreateIssue,
   onEdit,
   onDelete,
@@ -126,10 +127,10 @@ export function StatusColumn({
           thinScrollbar,
         ]}
       >
-        {children}
         {adding && onCreateIssue && (
           <NewIssueCard onCreate={onCreateIssue} onDone={() => setAdding(false)} />
         )}
+        {children}
       </Box>
     </Box>
   );

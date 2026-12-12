@@ -6,7 +6,7 @@ import Typography from '@mui/material/Typography';
 import type { ReactNode } from 'react';
 import { useShell } from './shellContext';
 
-export interface BreadcrumbItem {
+interface BreadcrumbItem {
   label: string;
 }
 

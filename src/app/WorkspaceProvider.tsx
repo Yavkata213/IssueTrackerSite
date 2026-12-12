@@ -1,18 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   getCurrentUser,
   getErrorMessage,
-  getUnreadNotificationCount,
+  followWorkspace,
+  getNewNotificationCount,
   listSidebarSections,
   listWorkspaces,
   setSectionPinned as apiSetSectionPinned,
 } from '../api';
-import { ErrorToast, LoadError } from '../components/common';
+import { useNotice, LoadError } from '../components/common';
+import { useGatheredReload } from '../features/live';
 import { NoWorkspacePage } from '../features/onboarding/NoWorkspacePage';
 import type { SidebarSection, User, WorkspaceSummary } from '../types';
 import { WorkspaceContext } from './workspaceContext';
-import type { WorkspaceContextValue } from './workspaceContext';
+import type { WorkspaceContextValue, WorkspaceEventListener } from './workspaceContext';
 
 interface WorkspaceProviderProps {
   children: ReactNode;
@@ -34,9 +36,7 @@ export function WorkspaceProvider({ children, preferredWorkspaceId }: WorkspaceP
   const [sidebar, setSidebar] = useState<SidebarData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [toast, setToast] = useState<string | null>(null);
-  // The workspace to open when the list is (re)loaded: the one the person just joined or created.
-  const [wantedId, setWantedId] = useState<string | undefined>(preferredWorkspaceId);
+  const { setNotice: setToast, toast } = useNotice();
 
   useEffect(() => {
     let cancelled = false;
@@ -45,7 +45,7 @@ export function WorkspaceProvider({ children, preferredWorkspaceId }: WorkspaceP
         if (cancelled) return;
         setCurrentUser(user);
         setWorkspaces(list);
-        setWorkspaceId((list.find((w) => w.id === wantedId) ?? list[0])?.id ?? null);
+        setWorkspaceId((list.find((w) => w.id === preferredWorkspaceId) ?? list[0])?.id ?? null);
       })
       .catch((error: unknown) => {
         if (!cancelled) setLoadError(getErrorMessage(error));
@@ -53,12 +53,12 @@ export function WorkspaceProvider({ children, preferredWorkspaceId }: WorkspaceP
     return () => {
       cancelled = true;
     };
-  }, [attempt, wantedId]);
+  }, [attempt, preferredWorkspaceId]);
 
   useEffect(() => {
     if (!workspaceId) return;
     let cancelled = false;
-    Promise.all([listSidebarSections(workspaceId), getUnreadNotificationCount(workspaceId)])
+    Promise.all([listSidebarSections(workspaceId), getNewNotificationCount(workspaceId)])
       .then(([sections, unread]) => {
         if (!cancelled) setSidebar({ workspaceId, sections, unread });
       })
@@ -70,7 +70,7 @@ export function WorkspaceProvider({ children, preferredWorkspaceId }: WorkspaceP
     return () => {
       cancelled = true;
     };
-  }, [workspaceId]);
+  }, [workspaceId, setToast]);
 
   const setSectionPinned = useCallback(
     (sectionId: string, pinned: boolean) => {
@@ -87,7 +87,7 @@ export function WorkspaceProvider({ children, preferredWorkspaceId }: WorkspaceP
         setToast(getErrorMessage(error));
       });
     },
-    [workspaceId],
+    [workspaceId, setToast],
   );
 
   const reloadSections = useCallback(() => {
@@ -97,18 +97,73 @@ export function WorkspaceProvider({ children, preferredWorkspaceId }: WorkspaceP
         setSidebar((prev) => (prev && prev.workspaceId === workspaceId ? { ...prev, sections } : prev)),
       )
       .catch((error: unknown) => setToast(getErrorMessage(error)));
+  }, [workspaceId, setToast]);
+
+  const reloadUnreadCount = useCallback(() => {
+    if (!workspaceId) return;
+    getNewNotificationCount(workspaceId)
+      .then((unread) =>
+        setSidebar((prev) => (prev && prev.workspaceId === workspaceId ? { ...prev, unread } : prev)),
+      )
+      .catch(() => undefined);
   }, [workspaceId]);
+
+  // Notifications arrive while the app is open: the badge is asked for again when the window comes back.
+  useEffect(() => {
+    window.addEventListener('focus', reloadUnreadCount);
+    return () => window.removeEventListener('focus', reloadUnreadCount);
+  }, [reloadUnreadCount]);
 
   const reloadWorkspaces = useCallback(() => {
     listWorkspaces()
-      .then(setWorkspaces)
+      .then((list) => {
+        setWorkspaces(list);
+        // A workspace the person no longer belongs to is left for the first one that remains.
+        setWorkspaceId((current) => (list.some((w) => w.id === current) ? current : (list[0]?.id ?? null)));
+      })
       .catch((error: unknown) => setToast(getErrorMessage(error)));
-  }, []);
+  }, [setToast]);
 
   const retry = useCallback(() => {
     setLoadError(null);
     setAttempt((value) => value + 1);
   }, []);
+
+  const enterWorkspace = useCallback((enteredId: string, beforeSwitch?: () => void) => {
+    listWorkspaces()
+      .then((list) => {
+        // One transition: the router and the selected workspace change together, so the page of the old route
+        // never asks the new workspace for a section it does not have.
+        startTransition(() => {
+          beforeSwitch?.();
+          setWorkspaces(list);
+          setWorkspaceId(enteredId);
+        });
+      })
+      .catch((error: unknown) => setToast(getErrorMessage(error)));
+  }, [setToast]);
+
+  // Other people change the workspace (a section, a role, who belongs): the workspace summary (the person's role and
+  // permissions) and the sidebar are loaded again without a word, then the open page is told.
+  const [eventListeners] = useState(() => new Set<WorkspaceEventListener>());
+  const refreshAfterChange = useGatheredReload(() => {
+    reloadWorkspaces();
+    reloadSections();
+  });
+  useEffect(() => {
+    if (!workspaceId) return undefined;
+    return followWorkspace(workspaceId, (event) => {
+      refreshAfterChange();
+      eventListeners.forEach((listener) => listener(event));
+    });
+  }, [workspaceId, refreshAfterChange, eventListeners]);
+
+  const onWorkspaceEvent = useCallback((listener: WorkspaceEventListener) => {
+    eventListeners.add(listener);
+    return () => {
+      eventListeners.delete(listener);
+    };
+  }, [eventListeners]);
 
   const workspace = workspaces.find((w) => w.id === workspaceId);
   // Data of the previous workspace is dropped the moment another one is selected.
@@ -121,32 +176,41 @@ export function WorkspaceProvider({ children, preferredWorkspaceId }: WorkspaceP
       workspaces,
       workspace,
       selectWorkspace: setWorkspaceId,
+      enterWorkspace,
       sections: current?.sections ?? [],
       sectionsReady: current !== null,
       setSectionPinned,
       reloadSections,
       reloadWorkspaces,
+      onWorkspaceEvent,
       unreadCount: current?.unread ?? 0,
+      reloadUnreadCount,
     };
-  }, [currentUser, workspace, workspaces, current, setSectionPinned, reloadSections, reloadWorkspaces]);
+  }, [
+    currentUser,
+    workspace,
+    workspaces,
+    enterWorkspace,
+    current,
+    setSectionPinned,
+    reloadSections,
+    reloadWorkspaces,
+    onWorkspaceEvent,
+    reloadUnreadCount,
+  ]);
 
   if (loadError) return <LoadError message={loadError} onRetry={retry} />;
   // Signed in, but not in any workspace yet (for example the only one removed them).
   if (currentUser && workspaces.length === 0) {
     return (
-      <NoWorkspacePage
-        onEntered={(workspaceId) => {
-          setWantedId(workspaceId);
-          retry();
-        }}
-      />
+      <NoWorkspacePage onEntered={enterWorkspace} />
     );
   }
   if (!value) return null;
   return (
     <WorkspaceContext.Provider value={value}>
       {children}
-      <ErrorToast message={toast} onClose={() => setToast(null)} />
+      {toast}
     </WorkspaceContext.Provider>
   );
 }

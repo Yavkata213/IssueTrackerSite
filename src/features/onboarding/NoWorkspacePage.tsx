@@ -3,9 +3,9 @@ import Button from '@mui/material/Button';
 import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
 import { useEffect, useState } from 'react';
-import { acceptMyInvitation, getErrorMessage, isServerSession, listMyInvitations } from '../../api';
+import { acceptMyInvitation, getErrorMessage, listMyInvitations } from '../../api';
 import { useAuth } from '../../app/authContext';
-import { AuthLayout, ErrorToast, WorkspaceLogo } from '../../components/common';
+import { AuthLayout, useNotice, WorkspaceLogo } from '../../components/common';
 import type { MyInvitation } from '../../types';
 import { CreateWorkspaceDialog } from './CreateWorkspaceDialog';
 
@@ -14,18 +14,13 @@ interface NoWorkspacePageProps {
   onEntered: (workspaceId: string) => void;
 }
 
-/**
- * Shown to a signed-in person who belongs to no workspace: join one they were invited to, or
- * create their own. Creating a workspace uses the backend; invitations are not connected yet, so a
- * backend account has none to join.
- */
+/** Shown to a signed-in person who belongs to no workspace: join one they were invited to, or create their own. */
 export function NoWorkspacePage({ onEntered }: NoWorkspacePageProps) {
   const { user, signOut } = useAuth();
   const [invitations, setInvitations] = useState<MyInvitation[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [joiningId, setJoiningId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const serverAccount = isServerSession();
+  const { setNotice, toast } = useNotice();
 
   useEffect(() => {
     let cancelled = false;
@@ -55,11 +50,7 @@ export function NoWorkspacePage({ onEntered }: NoWorkspacePageProps) {
   return (
     <AuthLayout
       title={`Welcome${user ? `, ${user.displayName.split(' ')[0]}` : ''}`}
-      subtitle={
-        serverAccount
-          ? 'You are not in a workspace yet.'
-          : 'You are not in a workspace yet. Join one you were invited to, or start your own.'
-      }
+      subtitle="You are not in a workspace yet. Join one you were invited to, or start your own."
       footer={
         <Button onClick={() => void signOut()} sx={{ fontWeight: 400 }}>
           Sign out
@@ -111,7 +102,7 @@ export function NoWorkspacePage({ onEntered }: NoWorkspacePageProps) {
         Create a workspace
       </Button>
       <CreateWorkspaceDialog open={creating} onClose={() => setCreating(false)} onCreated={onEntered} />
-      <ErrorToast message={notice} onClose={() => setNotice(null)} />
+      {toast}
     </AuthLayout>
   );
 }

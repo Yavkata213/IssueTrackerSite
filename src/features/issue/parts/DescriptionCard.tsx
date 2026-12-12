@@ -1,17 +1,17 @@
+import HistoryIcon from '@mui/icons-material/History';
 import Box from '@mui/material/Box';
+import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
 import type { ReactNode } from 'react';
-import Button from '@mui/material/Button';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { fileObjectUrl, isServerSession } from '../../../api';
+import { fileObjectUrl } from '../../../api';
 import { useWorkspace } from '../../../app/workspaceContext';
 import { RichTextEditor } from '../../../components/editor';
 import type { UploadedImage } from '../../../components/editor';
-import type { Attachment, IssueDetailData, RichTextDoc } from '../../../types';
+import type { Attachment, IssueDetailData } from '../../../types';
 import { ALLOWED_ATTACHMENT_TYPES, checkAttachmentFile } from '../../../utils/attachments';
 import { hasPermission, PERMISSION } from '../../../utils/permissions';
-import { isEmptyDoc } from '../../../utils/richText';
 import { safeImageUrl } from '../../../utils/urls';
-import { useAutosave } from '../useAutosave';
 import { useLiveDescription } from '../useLiveDescription';
 import { AttachmentCard } from './AttachmentCard';
 import { DescriptionHistoryDialog } from './DescriptionHistoryDialog';
@@ -21,22 +21,18 @@ interface DescriptionCardProps {
   /** Row at the top of the card (the page puts the title and "Mark as complete" there). */
   header?: ReactNode;
   size: 'page' | 'panel';
-  onSaveDescription: (doc: RichTextDoc | null) => void;
   onUpload: (file: File, inline: boolean) => Promise<Attachment>;
   onRemoveAttachment: (attachmentId: string) => void;
   onNotice: (message: string) => void;
 }
 
 /** The framed description: file cards and the text editor with its toolbar. */
-export function DescriptionCard({ detail, header, size, onSaveDescription, onUpload, onRemoveAttachment, onNotice }: DescriptionCardProps) {
+export function DescriptionCard({ detail, header, size, onUpload, onRemoveAttachment, onNotice }: DescriptionCardProps) {
   const { currentUser } = useWorkspace();
   const { workspaceId, sectionId, id: issueId } = detail.issue;
-  const isLive = isServerSession();
   const live = useLiveDescription(workspaceId, sectionId, issueId, detail.issue.description, currentUser, onNotice);
-  const canEdit = isLive ? live.canEdit : hasPermission(detail.permissions, PERMISSION.issueEdit);
   const fileInput = useRef<HTMLInputElement>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const { schedule } = useAutosave<RichTextDoc>((doc) => onSaveDescription(isEmptyDoc(doc) ? null : doc));
 
   // Pictures of the text, by attachment id. Only URLs that are safe to load are used.
   const imageUrls = useMemo(() => {
@@ -83,7 +79,7 @@ export function DescriptionCard({ detail, header, size, onSaveDescription, onUpl
   return (
     <Box sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
       {header}
-      {isLive && !live.collab ? (
+      {!live.collab ? (
         <Box sx={{ minHeight: 160, px: padding, py: 2, color: 'text.disabled' }} aria-busy="true">
           Loading the description…
         </Box>
@@ -92,20 +88,24 @@ export function DescriptionCard({ detail, header, size, onSaveDescription, onUpl
           initialDoc={detail.issue.description}
           imageUrls={imageUrls}
           collab={live.collab}
-          resolveImageUrl={isLive ? resolveImageUrl : undefined}
-          editable={canEdit}
+          resolveImageUrl={resolveImageUrl}
+          editable={live.canEdit}
           placeholder="Write a description…"
           size={size}
-          onChange={isLive ? undefined : schedule}
           onUploadImage={uploadImage}
           onAttachFiles={() => fileInput.current?.click()}
           onDropFiles={attachFiles}
           toolbarEnd={
-            isLive ? (
-              <Button size="small" onClick={() => setHistoryOpen(true)}>
-                History
-              </Button>
-            ) : undefined
+            <Tooltip title="Description history">
+              <IconButton
+                size="small"
+                aria-label="Description history"
+                onClick={() => setHistoryOpen(true)}
+                sx={{ p: '4px', borderRadius: 1, color: 'primary.main' }}
+              >
+                <HistoryIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
           }
           onError={onNotice}
           aboveText={
@@ -115,7 +115,7 @@ export function DescriptionCard({ detail, header, size, onSaveDescription, onUpl
                   <AttachmentCard
                     key={attachment.id}
                     attachment={attachment}
-                    canRemove={canEdit}
+                    canRemove={live.canEdit}
                     onRemove={() => onRemoveAttachment(attachment.id)}
                     onError={onNotice}
                   />
@@ -125,17 +125,15 @@ export function DescriptionCard({ detail, header, size, onSaveDescription, onUpl
           }
         />
       )}
-      {isLive && (
-        <DescriptionHistoryDialog
-          workspaceId={workspaceId}
-          sectionId={sectionId}
-          issueId={issueId}
-          open={historyOpen}
-          canRestore={hasPermission(detail.permissions, PERMISSION.issueEdit)}
-          onClose={() => setHistoryOpen(false)}
-          onNotice={onNotice}
-        />
-      )}
+      <DescriptionHistoryDialog
+        workspaceId={workspaceId}
+        sectionId={sectionId}
+        issueId={issueId}
+        open={historyOpen}
+        canRestore={hasPermission(detail.permissions, PERMISSION.issueEdit)}
+        onClose={() => setHistoryOpen(false)}
+        onNotice={onNotice}
+      />
       <input
         ref={fileInput}
         type="file"

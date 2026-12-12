@@ -1,5 +1,4 @@
 import AssignmentIndIcon from '@mui/icons-material/AssignmentInd';
-import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder';
 import FirstPageIcon from '@mui/icons-material/FirstPage';
 import HistoryIcon from '@mui/icons-material/History';
 import AddIcon from '@mui/icons-material/Add';
@@ -27,9 +26,11 @@ import { useWorkspace } from '../app/workspaceContext';
 import { CountBadge, SectionIcon, UserAvatar, useThemeModeItems } from '../components/common';
 import type { SidebarSection } from '../types';
 import { hasPermission, PERMISSION } from '../utils/permissions';
+import { CollapsibleGroup } from './sidebar/CollapsibleGroup';
 import { CreateSectionDialog } from './sidebar/CreateSectionDialog';
 import { JumpTo } from './sidebar/JumpTo';
 import { NavItem } from './sidebar/NavItem';
+import { PresetsGroup } from './sidebar/PresetsGroup';
 import { WorkspaceSwitcher } from './sidebar/WorkspaceSwitcher';
 import { useShell } from './shellContext';
 
@@ -140,7 +141,10 @@ export function Sidebar() {
             trailing={unreadCount > 0 ? <CountBadge count={unreadCount} /> : undefined}
           />
           <NavItem to={paths.assigned} label="Assigned to me" icon={<AssignmentIndIcon />} />
-          <NavItem to={paths.presets} label="Presets" icon={<BookmarkBorderIcon />} />
+        </Box>
+
+        <Box sx={{ mt: 1.5 }}>
+          <PresetsGroup />
         </Box>
 
         {pinned.length > 0 && (
@@ -158,7 +162,9 @@ export function Sidebar() {
         )}
 
         <Box sx={{ mt: 1.5 }}>
-          <GroupLabel
+          <CollapsibleGroup
+            storageKey="sections"
+            title="Sections"
             action={
               canCreateSection && (
                 <IconButton size="small" aria-label="Add section" sx={{ mr: 0.5 }} onClick={() => setCreatingSection(true)}>
@@ -167,37 +173,35 @@ export function Sidebar() {
               )
             }
           >
-            Sections
-          </GroupLabel>
-          <TextField
-            fullWidth
-            size="small"
-            placeholder="Filter sections"
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-            slotProps={{
-              htmlInput: { 'aria-label': 'Filter sections' },
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchIcon sx={{ fontSize: 20, color: 'action.active' }} />
-                  </InputAdornment>
-                ),
-              },
-            }}
-            sx={{
-              mx: 1,
-              mt: '4px',
-              width: 'calc(100% - 16px)',
-              '& .MuiOutlinedInput-root': { height: 32, fontSize: 13 },
-              '& input': { py: 0 },
-            }}
-          />
-          <Box sx={{ mt: 1 }}>
-            {others.map((section) => (
-              <SectionNavItem key={section.id} section={section} />
-            ))}
-          </Box>
+            <TextField
+              fullWidth
+              size="small"
+              placeholder="Filter sections"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+              slotProps={{
+                htmlInput: { 'aria-label': 'Filter sections' },
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchIcon sx={{ fontSize: 20, color: 'action.active' }} />
+                    </InputAdornment>
+                  ),
+                },
+              }}
+              sx={{
+                mx: 1,
+                width: 'calc(100% - 16px)',
+                '& .MuiOutlinedInput-root': { height: 32, fontSize: 13 },
+                '& input': { py: 0 },
+              }}
+            />
+            <Box sx={{ mt: 1 }}>
+              {others.map((section) => (
+                <SectionNavItem key={section.id} section={section} />
+              ))}
+            </Box>
+          </CollapsibleGroup>
         </Box>
       </Box>
 

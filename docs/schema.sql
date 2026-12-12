@@ -211,8 +211,11 @@ INSERT INTO permissions (key, name, scope, category, sort_order, description) VA
     ('workspace.settings.roles',       'Manage workspace roles',        'WORKSPACE', 'Workspace', 14, 'Create, edit and delete workspace roles.');
 
 -- Section permissions (roles of scope SECTION: every section has its own roles).
--- Seeing a section is not a permission: workspace.sections.view or any role in the section is enough.
+-- A person sees a section with workspace.sections.view, with any role in the section, or when the section's default
+-- Member role has section.view (the section is then open to every member of the workspace). Only that default role
+-- shows section.view: every other role in the section already lets its holder see it.
 INSERT INTO permissions (key, name, scope, category, sort_order, description) VALUES
+    ('section.view',              'View the section',          'SECTION', 'Visibility',            1,  'Everyone in the workspace sees the section, even when their workspace role cannot view all sections. Only for the default Member role.'),
     ('issue.create',              'Create issues',             'SECTION', 'Issues',                2,  'Create new issues in the section.'),
     ('issue.edit',                'Edit issues',               'SECTION', 'Issues',                3,  'Edit issue title, description and priority.'),
     ('issue.comment',             'Comment on issues',         'SECTION', 'Issues',                4,  'Add comments to issues.'),
@@ -536,9 +539,10 @@ CREATE TABLE presets (
 );
 CREATE INDEX idx_presets_owner ON presets (workspace_id, owner_id);   -- the preset list of a user
 
--- Inbox. NOTE: planned redesign, not built yet: an immutable `events` table (who did what to which
--- issue) plus `event_recipients` (event_id, user_id, read_at), so one event reaches many people and
--- the Activity log can reuse the events. Until then each notification is one row per recipient.
+-- Inbox: one row per recipient, written by NotificationService in the transaction of the change.
+-- type: ASSIGNED, UNASSIGNED, COMPLETED, COMMENTED, REPLIED (NotificationType). read_at is set when the
+-- person has seen the row in the inbox. The audit logs stay separate: they record what happened, this
+-- table tells one person about it.
 CREATE TABLE notifications (
     id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     workspace_id  uuid        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
@@ -553,6 +557,23 @@ CREATE TABLE notifications (
 );
 CREATE INDEX idx_notifications_inbox  ON notifications (user_id, workspace_id, created_at DESC);          -- the Inbox list
 CREATE INDEX idx_notifications_unread ON notifications (user_id, workspace_id) WHERE read_at IS NULL;      -- the unread badge in the sidebar
+
+-- What one person wants to hear about in one workspace, per notification type and channel. Only choices that were
+-- made are stored: a missing row means the default (IN_APP on). type is a NotificationType, channel a
+-- NotificationChannel (today only IN_APP; EMAIL is added when mails about changes are built). Written by one atomic
+-- upsert (InboxSettingsService), read by NotificationService before it writes an inbox message.
+CREATE TABLE notification_preferences (
+    id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    workspace_id  uuid        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    user_id       uuid        NOT NULL REFERENCES users (id)      ON DELETE CASCADE,
+    type          text        NOT NULL,
+    channel       text        NOT NULL,
+    enabled       boolean     NOT NULL,
+    updated_at    timestamp   NOT NULL DEFAULT (now() AT TIME ZONE 'utc'),
+    UNIQUE (user_id, workspace_id, type, channel),
+    CHECK (btrim(type) <> '' AND length(type) <= 50),
+    CHECK (btrim(channel) <> '' AND length(channel) <= 20)
+);
 
 -- Invitations: how people get into a workspace. The link in the email carries a random token;
 -- only its hash is stored. The people who may invite (workspace.members.invite) never see the link.
@@ -641,7 +662,7 @@ CREATE INDEX idx_section_audit_log ON section_audit_log (section_id, created_at 
 --   FOREACH t IN ARRAY ARRAY[
 --     'roles', 'sections', 'section_key_history', 'section_members', 'statuses', 'categories',
 --     'issues', 'issue_categories', 'issue_assignees', 'assignment_events', 'issue_comments',
---     'attachments', 'attachment_data', 'issue_doc_updates', 'issue_description_versions', 'presets', 'notifications',
+--     'attachments', 'attachment_data', 'issue_doc_updates', 'issue_description_versions', 'presets', 'notifications', 'notification_preferences',
 --     'workspace_audit_log', 'section_audit_log'
 --   ] LOOP
 --     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);

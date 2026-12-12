@@ -47,7 +47,7 @@ function ToolbarButton({ label, active = false, disabled = false, onClick, child
           // Keeps the selection in the text while a button is pressed.
           onMouseDown={(event) => event.preventDefault()}
           onClick={onClick}
-          sx={{ borderRadius: 1, color: active ? 'primary.main' : 'action.active', bgcolor: active ? 'action.selected' : undefined }}
+          sx={{ p: '4px', borderRadius: 1, color: active ? 'primary.main' : 'action.active', bgcolor: active ? 'action.selected' : undefined }}
         >
           {children}
         </IconButton>
@@ -57,7 +57,7 @@ function ToolbarButton({ label, active = false, disabled = false, onClick, child
 }
 
 function Separator() {
-  return <Divider orientation="vertical" flexItem sx={{ mx: 1, my: '14px' }} />;
+  return <Divider orientation="vertical" flexItem sx={{ mx: '4px', my: '14px' }} />;
 }
 
 interface EditorToolbarProps {
@@ -114,7 +114,11 @@ export function EditorToolbar({ editor, onPickImage, onAttachFiles, onEditLink, 
     <Box
       role="toolbar"
       aria-label="Text formatting"
-      sx={{ height: 50, px: '8px', display: 'flex', alignItems: 'center', gap: '1px', borderBottom: 1, borderColor: 'divider' }}
+      // Wraps in a narrow panel instead of hiding the last buttons.
+      sx={{ minHeight: 50, px: '8px', py: '4px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '1px', borderBottom: 1, borderColor: 'divider',
+        // The side panel has room to spare on one row: larger icons fill it.
+        '& .MuiIconButton-root .MuiSvgIcon-root': compact ? { fontSize: 24 } : undefined,
+      }}
     >
       <ToolbarButton label="Undo" disabled={!state.canUndo} onClick={() => chain().undo().run()}>
         <UndoIcon fontSize="small" />
@@ -129,7 +133,7 @@ export function EditorToolbar({ editor, onPickImage, onAttachFiles, onEditLink, 
         value={state.block}
         onChange={(event) => setBlock(event.target.value)}
         inputProps={{ 'aria-label': 'Text style' }}
-        sx={{ width: 112, fontSize: 14, '& .MuiSelect-select': { pl: 1 } }}
+        sx={{ width: 100, fontSize: 14, '& .MuiSelect-select': { pl: 1 } }}
       >
         <MenuItem value="paragraph">Paragraph</MenuItem>
         <MenuItem value="h1">Heading 1</MenuItem>
@@ -182,6 +186,7 @@ export function EditorToolbar({ editor, onPickImage, onAttachFiles, onEditLink, 
             else chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
           }}
           sx={{
+            p: '4px',
             borderRadius: 1,
             color: state.inTable ? 'primary.main' : 'action.active',
             bgcolor: state.inTable ? 'action.selected' : undefined,
@@ -195,7 +200,7 @@ export function EditorToolbar({ editor, onPickImage, onAttachFiles, onEditLink, 
           <AttachFileIcon fontSize="small" />
         </ToolbarButton>
       )}
-      <Box sx={{ flex: 1 }} />
+      {!compact && <Box sx={{ flex: 1 }} />}
       {!compact && (
         <Button
           variant="outlined"
@@ -216,6 +221,7 @@ export function EditorToolbar({ editor, onPickImage, onAttachFiles, onEditLink, 
           Attach files
         </Button>
       )}
+      {compact && trailing && <Separator />}
       {trailing && <Box sx={{ ml: 0.5, flexShrink: 0, display: 'flex', alignItems: 'center' }}>{trailing}</Box>}
 
       <Menu anchorEl={tableAnchor} open={tableAnchor !== null} onClose={closeTable}>

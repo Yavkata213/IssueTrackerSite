@@ -1,12 +1,12 @@
 // The live connection to the backend (WebSocket /api/live): the board and the issue page hear about changes of
-// other people without reloading. Only accounts of the real backend have it; the mock has nobody else.
+// other people without reloading.
 //
 // A browser cannot send an Authorization header with a WebSocket, so the connection signs in with its first
 // message (the access token). The server closes a connection whose token ran out, so a new token is sent
 // before that. Messages carry ids only: a page asks the API for what it shows.
 
 import { freshAccessToken } from './serverSession';
-import { isServerSession, onSessionEnded } from './session';
+import { hasSession, onSessionEnded } from './session';
 
 const PATH = '/api/live';
 /** The server's close code for "sign in again" and for "too many connections or messages". */
@@ -22,7 +22,7 @@ export interface LiveViewer {
   displayName: string;
 }
 
-export interface LiveChange {
+interface LiveChange {
   type: 'change';
   sectionId: string;
   /** What happened, such as `issue.moved` or `status.created`. */
@@ -33,8 +33,21 @@ export interface LiveChange {
   actorId: string;
 }
 
+/** Something changed at workspace level (sections, roles, members, invitations, settings). No ids of sections or people. */
+interface LiveWorkspaceChange {
+  type: 'workspace';
+  workspaceId: string;
+  /** What happened, such as `role.updated`, `section.created` or `section.member.added`; `access.revoked` when this connection lost the workspace. */
+  action: string;
+  actorId: string | null;
+}
+
+/** What a follower of the workspace hears: a change, or `reconnected` after the connection was lost and is back. */
+export type WorkspaceEvent = LiveWorkspaceChange | { type: 'reconnected' };
+
 export type LiveEvent =
   | LiveChange
+  | LiveWorkspaceChange
   | { type: 'viewers'; viewers: LiveViewer[] }
   /** The connection was lost and is back: changes may have been missed, so reload what is shown. */
   | { type: 'reconnected' };
@@ -57,9 +70,9 @@ interface DocEntry {
 }
 
 interface Subscription {
-  topic: 'SECTION' | 'ISSUE';
+  topic: 'WORKSPACE' | 'SECTION' | 'ISSUE';
   workspaceId: string;
-  sectionId: string;
+  sectionId?: string;
   issueId?: string;
   listeners: Set<Listener>;
 }
@@ -74,7 +87,8 @@ let retryTimer: number | undefined;
 let renewTimer: number | undefined;
 let nextRetryMs: number | null = null;
 
-function keyOf(subscription: Pick<Subscription, 'topic' | 'sectionId' | 'issueId'>): string {
+function keyOf(subscription: Pick<Subscription, 'topic' | 'workspaceId' | 'sectionId' | 'issueId'>): string {
+  if (subscription.topic === 'WORKSPACE') return `W:${subscription.workspaceId}`;
   return subscription.topic === 'SECTION' ? `S:${subscription.sectionId}` : `I:${subscription.issueId}`;
 }
 
@@ -144,6 +158,9 @@ function handleMessage(data: unknown): void {
     case 'change':
       notify(`S:${String(message.sectionId)}`, message as unknown as LiveChange);
       break;
+    case 'workspace':
+      notify(`W:${String(message.workspaceId)}`, message as unknown as LiveWorkspaceChange);
+      break;
     case 'viewers':
       notify(`I:${String(message.issueId)}`, { type: 'viewers', viewers: message.viewers as LiveViewer[] });
       break;
@@ -156,6 +173,8 @@ function handleMessage(data: unknown): void {
     case 'error':
     case 'revoked':
       if (typeof message.issueId === 'string') docs.get(message.issueId)?.listener(message as DocMessage);
+      // Without a section or an issue it is the workspace itself: the person is no longer a member.
+      else if (message.sectionId == null) workspaceRevoked();
       break;
     default:
       // `error` and `revoked` leave nothing to do here: the page keeps working without live updates.
@@ -163,8 +182,15 @@ function handleMessage(data: unknown): void {
   }
 }
 
+/** The server dropped the workspace subscription: tell its followers, who load what they show again. */
+function workspaceRevoked(): void {
+  subscriptions.forEach((subscription, key) => {
+    if (subscription.topic === 'WORKSPACE') notify(key, { type: 'workspace', workspaceId: subscription.workspaceId, action: 'access.revoked', actorId: null });
+  });
+}
+
 function scheduleReconnect(): void {
-  if (retryTimer !== undefined || isIdle() || !isServerSession()) return;
+  if (retryTimer !== undefined || isIdle() || !hasSession()) return;
   const delay = nextRetryMs ?? RETRY_DELAYS_MS[Math.min(retries, RETRY_DELAYS_MS.length - 1)];
   nextRetryMs = null;
   retries += 1;
@@ -175,7 +201,7 @@ function scheduleReconnect(): void {
 }
 
 function connect(): void {
-  if (socket !== null || isIdle() || !isServerSession()) return;
+  if (socket !== null || isIdle() || !hasSession()) return;
   const opened = new WebSocket(address());
   socket = opened;
   isReady = false;
@@ -189,7 +215,7 @@ function connect(): void {
     window.clearTimeout(renewTimer);
     if (event.code === CLOSE_LIMIT_REACHED) nextRetryMs = LIMIT_RETRY_MS;
     // Code 4401 asks for a new sign-in: the next attempt takes a fresh token, like every other attempt.
-    if (event.code !== CLOSE_NOT_SIGNED_IN || isServerSession()) scheduleReconnect();
+    if (event.code !== CLOSE_NOT_SIGNED_IN || hasSession()) scheduleReconnect();
   };
 }
 
@@ -244,15 +270,22 @@ function closeWhenIdle(): void {
   closing?.close();
 }
 
+/** Hears about the workspace-level changes (sections, roles, members, invitations, settings). Returns how to stop. */
+export function followWorkspace(workspaceId: string, listener: (event: WorkspaceEvent) => void): () => void {
+  if (!hasSession()) return () => undefined;
+  // The server sends a workspace subscription nothing but these two kinds.
+  return follow({ topic: 'WORKSPACE', workspaceId }, listener as Listener);
+}
+
 /** Hears about every change in a section (issues, statuses, categories, files). Returns how to stop. */
 export function followSection(workspaceId: string, sectionId: string, listener: Listener): () => void {
-  if (!isServerSession()) return () => undefined;
+  if (!hasSession()) return () => undefined;
   return follow({ topic: 'SECTION', workspaceId, sectionId }, listener);
 }
 
 /** Hears who has the issue open. Returns how to stop. */
 export function followIssue(workspaceId: string, sectionId: string, issueId: string, listener: Listener): () => void {
-  if (!isServerSession()) return () => undefined;
+  if (!hasSession()) return () => undefined;
   return follow({ topic: 'ISSUE', workspaceId, sectionId, issueId }, listener);
 }
 
@@ -269,7 +302,7 @@ export interface DocConnection {
  */
 export function openDoc(workspaceId: string, sectionId: string, issueId: string, clientId: number, listener: DocListener): DocConnection {
   const entry: DocEntry = { workspaceId, sectionId, clientId, listener };
-  if (!isServerSession()) return { send: () => undefined, close: () => undefined };
+  if (!hasSession()) return { send: () => undefined, close: () => undefined };
   docs.set(issueId, entry);
   if (isReady) sendJoin(issueId, entry);
   connect();

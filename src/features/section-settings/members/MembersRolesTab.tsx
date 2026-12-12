@@ -13,6 +13,7 @@ import {
 } from '../../../api';
 import { ConfirmDialog, SaveBar } from '../../../components/common';
 import type { Permission, Section, RoleDetail } from '../../../types';
+import { PERMISSION } from '../../../utils/permissions';
 import {
   EditorCard,
   ListPanel,
@@ -49,10 +50,17 @@ function uniqueName(base: string, taken: string[]): string {
   return `${base} ${n}`;
 }
 
-function roleSubtitle(role: RoleDetail, catalogSize: number): string {
+/** Only the default Member role shows "View the section": any other role already lets its holder see the section. */
+function catalogFor(role: RoleDetail, catalog: Permission[]): Permission[] {
+  return role.isSystem ? catalog : catalog.filter((permission) => permission.key !== PERMISSION.sectionView);
+}
+
+function roleSubtitle(role: RoleDetail, catalog: Permission[]): string {
   const members = `${role.memberCount} ${role.memberCount === 1 ? 'member' : 'members'}`;
-  const count = role.permissionKeys.length;
-  return `${members} · ${count === 0 ? 'View only' : `${count}/${catalogSize} permissions`}`;
+  const shown = catalogFor(role, catalog);
+  const count = role.permissionKeys.filter((key) => key !== PERMISSION.sectionView).length;
+  const total = shown.filter((permission) => permission.key !== PERMISSION.sectionView).length;
+  return `${members} · ${count === 0 ? 'View only' : `${count}/${total} permissions`}`;
 }
 
 interface MembersRolesTabProps {
@@ -154,7 +162,7 @@ export function MembersRolesTab({ workspaceId, section, roles, catalog, canEdit,
               }}
               leading={<RoleAvatar size={40} selected={role.id === selected?.id} />}
               title={role.name}
-              subtitle={roleSubtitle(role, catalog.length)}
+              subtitle={roleSubtitle(role, catalog)}
             />
           ))}
         </ListPanel>
@@ -162,9 +170,8 @@ export function MembersRolesTab({ workspaceId, section, roles, catalog, canEdit,
           <RoleEditor
             role={selected}
             draft={draft}
-            catalog={catalog}
+            catalog={catalogFor(selected, catalog)}
             subtitle={`${section.name} · ${selected.memberCount} ${selected.memberCount === 1 ? 'member' : 'members'}`}
-            hint="Everyone with a role in this section can view it and its issues. The permissions below add what they can do."
             deleteBlockedReason={selected.isSystem ? 'Built-in roles cannot be deleted' : undefined}
             canEdit={canEdit}
             nameError={nameError}

@@ -121,7 +121,6 @@ function IssuePageContent({ issueKey }: { issueKey: string }) {
                   <CompleteButton completed={issue.completedAt !== null} disabled={!canMove} onClick={actions.toggleComplete} />
                 </Box>
               }
-              onSaveDescription={(description) => actions.patch({ description })}
               onUpload={actions.upload}
               onRemoveAttachment={actions.removeAttachment}
               onNotice={setNotice}

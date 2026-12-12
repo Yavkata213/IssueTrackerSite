@@ -7,7 +7,7 @@ import { EMPTY_DOC, isEmptyDoc, withoutImageUrls } from '../../utils/richText';
 import { createExtensions } from './editorExtensions';
 
 /** The name of the shared text inside the Yjs document (the default of the collaboration extension). */
-export const DOC_FIELD = 'default';
+const DOC_FIELD = 'default';
 
 /**
  * The Yjs client number every browser uses to turn the stored JSON text into its first update. With the same number

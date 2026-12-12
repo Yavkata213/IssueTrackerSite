@@ -1,6 +1,6 @@
 // Entity types, aligned with docs/schema.sql (camelCase field names).
 
-export type Uuid = string;
+type Uuid = string;
 /** ISO date, `YYYY-MM-DD` (schema: date). */
 export type IsoDate = string;
 /** ISO timestamp (schema: timestamp, always UTC). */
@@ -20,11 +20,11 @@ export interface RichTextNode {
 export type RichTextDoc = RichTextNode & { type: 'doc' };
 
 export type Priority = 'NONE' | 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
-export type RoleScope = 'WORKSPACE' | 'SECTION';
-export type MemberStatus = 'ACTIVE' | 'DEACTIVATED';
+type RoleScope = 'WORKSPACE' | 'SECTION';
+type MemberStatus = 'ACTIVE' | 'DEACTIVATED';
 /** A row of the members table: a member, or a person who was invited and has not joined yet. */
 export type MemberRowStatus = MemberStatus | 'INVITED';
-export type PresetViewType = 'BOARD' | 'TABLE';
+type PresetViewType = 'BOARD' | 'TABLE';
 
 export interface User {
   id: Uuid;
@@ -58,7 +58,7 @@ export interface Permission {
   description: string | null;
 }
 
-export interface Role {
+interface Role {
   id: Uuid;
   workspaceId: Uuid;
   scope: RoleScope;
@@ -107,7 +107,7 @@ export interface Category {
   isArchived: boolean;
 }
 
-export interface Issue {
+interface Issue {
   id: Uuid;
   workspaceId: Uuid;
   sectionId: Uuid;
@@ -136,19 +136,77 @@ export interface IssueListItem extends Issue {
   assigneeIds: Uuid[];
 }
 
-export interface IssueFilters {
-  [key: string]: unknown;
+/** What a preset (and the workspace-wide issue list) filters by. Empty lists and text mean "no restriction". */
+export interface PresetFilters {
+  /** Empty: every section the user sees. */
+  sectionIds: Uuid[];
+  assigneeIds: Uuid[];
+  priorities: Priority[];
+  search: string;
+  overdueOnly: boolean;
+  /** Completed issues are hidden unless this is set. */
+  includeDone: boolean;
+  /** With `includeDone`: only issues completed in the last 7, 30 or 90 days; null shows all of them. */
+  doneWithinDays: DoneWindow | null;
 }
+
+/** The choices of the completed-issues window, in days. */
+export type DoneWindow = 7 | 30 | 90;
+
+export type PresetGroupBy = 'priority' | 'dueDate' | 'section' | 'assignee' | 'status';
 
 export interface Preset {
   id: Uuid;
   workspaceId: Uuid;
   ownerId: Uuid;
   name: string;
-  filters: IssueFilters;
+  filters: PresetFilters;
   viewType: PresetViewType;
-  groupBy: string | null;
+  groupBy: PresetGroupBy | null;
+  /** Part of the share link: any member of the workspace who has it can open the preset. */
   shareToken: Uuid;
+  createdAt: IsoTimestamp;
+  updatedAt: IsoTimestamp;
+}
+
+/** What a preset (or "Assigned to you") shows: issues from several sections, with what their cards need. */
+export interface WorkspaceIssues {
+  /** The sections that were searched (the ones the user sees and the filters allow). */
+  sections: Section[];
+  /** The statuses of those sections, for grouping by status when one section is chosen. */
+  statuses: Status[];
+  categories: Category[];
+  /** People assigned to the returned issues. */
+  members: User[];
+  issues: IssueListItem[];
+  /** The cursor of the next slice; null when this was the last one. */
+  nextAfter: Uuid | null;
+}
+
+export type NotificationType = 'ASSIGNED' | 'UNASSIGNED' | 'COMPLETED' | 'COMMENTED' | 'REPLIED';
+export type InboxTab = 'ALL' | 'ASSIGNED' | 'COMMENTS';
+
+/** One line of the inbox. `readAt` is null until the person has seen it. */
+export interface AppNotification {
+  id: Uuid;
+  type: NotificationType;
+  /** Null when the account no longer exists. */
+  actor: User | null;
+  issue: { id: Uuid; sectionId: Uuid; sectionKey: string; sectionName: string; number: number; title: string };
+  createdAt: IsoTimestamp;
+  readAt: IsoTimestamp | null;
+}
+
+/** Whether one type of notification reaches the person's inbox in a workspace. */
+export interface NotificationSetting {
+  type: NotificationType;
+  inApp: boolean;
+}
+
+export interface InboxPage {
+  notifications: AppNotification[];
+  /** Pass as `before` to load the next (older) page; null at the end. */
+  nextBefore: Uuid | null;
 }
 
 // ---------------------------------------------------------------------
@@ -171,6 +229,14 @@ export interface SidebarSection extends Section {
 
 /** A role with what the role editor needs: its permissions and how many members have it
  * (in the section for section roles, in the workspace for workspace roles). */
+/** What the role forms send to create or replace a role. */
+export interface RoleInput {
+  name: string;
+  description: string;
+  /** Keys from the permission catalog of the role's scope. */
+  permissionKeys: string[];
+}
+
 export interface RoleDetail extends Role {
   memberCount: number;
   /** Keys of the permissions the role grants. */
@@ -289,8 +355,6 @@ export interface IssuePatch {
 
 // ---- Accounts and invitations -------------------------------------------
 
-export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
-
 /** What the members table knows about a pending invitation. */
 export interface InvitationInfo {
   id: Uuid;
@@ -324,16 +388,15 @@ export interface MyInvitation {
   expiresAt: IsoTimestamp;
 }
 
-/** Result of sending an invitation. `devLink` exists only in the mock: the real backend emails the link. */
+/** Result of sending an invitation. The link is emailed and never returned. */
 export interface InvitationSent {
   invitation: InvitationInfo;
-  devLink: string | null;
 }
 
 // ---- Workspace settings -------------------------------------------------
 
 /** A section role a member has, shown as a chip: "<section name> <role name>". */
-export interface MemberSectionRole {
+interface MemberSectionRole {
   sectionId: Uuid;
   sectionName: string;
   roleName: string;
@@ -411,4 +474,13 @@ export interface DescriptionVersionPage {
 export interface DescriptionVersionDetail extends DescriptionVersion {
   /** The text as it was; pictures by attachment id. */
   content: RichTextDoc;
+}
+
+/** One hit of the quick issue search (the "Jump to" dialog). `key` looks like `IT-142`. */
+export interface IssueSearchResult {
+  id: Uuid;
+  key: string;
+  title: string;
+  sectionName: string;
+  done: boolean;
 }

@@ -25,7 +25,7 @@ const EMPTY_UPDATE_BYTES = 2;
 const REMOTE = 'remote';
 const SEED = 'seed';
 
-export interface LiveDocUser {
+interface LiveDocUser {
   name: string;
   color: string;
 }

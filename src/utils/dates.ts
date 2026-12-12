@@ -17,13 +17,12 @@ function diffInDays(to: Date, from: Date): number {
   return Math.round((startOfDay(to).getTime() - startOfDay(from).getTime()) / MS_PER_DAY);
 }
 
-export function toIsoDate(date: Date): IsoDate {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
+/** Whole calendar days from today to the due date (negative when it has passed). */
+export function daysUntil(dueDate: IsoDate, now: Date = new Date()): number {
+  return diffInDays(parseIsoDate(dueDate), now);
 }
 
-export type DueTone = 'normal' | 'overdue' | 'done';
+type DueTone = 'normal' | 'overdue' | 'done';
 
 export interface DueInfo {
   text: string;
