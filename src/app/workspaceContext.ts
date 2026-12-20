@@ -9,19 +9,20 @@ export interface WorkspaceContextValue {
   workspaces: WorkspaceSummary[];
   /** The selected workspace. The frontend always works inside exactly one. */
   workspace: WorkspaceSummary;
-  selectWorkspace: (workspaceId: string) => void;
+  /** Goes back to the main screen with the workspaces and invitations (no workspace is selected there). */
+  leaveWorkspace: () => void;
   /**
    * Opens a workspace the person just joined: loads the workspaces again, then selects it. `beforeSwitch` runs in
    * the same transition as the switch (the sidebar uses it to go to the home page).
    */
-  enterWorkspace: (workspaceId: string, beforeSwitch?: () => void) => void;
+  enterWorkspace: (workspaceId: string, beforeSwitch?: () => void) => Promise<void>;
   /** Sections of the selected workspace; empty until they are loaded. */
   sections: SidebarSection[];
   /** False while the sections of the selected workspace are loading. */
   sectionsReady: boolean;
   setSectionPinned: (sectionId: string, pinned: boolean) => void;
   /** Loads the sections again, e.g. after the section settings changed a name, key or icon. */
-  reloadSections: () => void;
+  reloadSections: () => Promise<void>;
   /** Loads the workspaces again, e.g. after the workspace settings changed a name or logo. */
   reloadWorkspaces: () => void;
   /**

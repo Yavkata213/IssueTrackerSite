@@ -11,7 +11,7 @@ import {
 } from '../api';
 import { useNotice, LoadError } from '../components/common';
 import { useGatheredReload } from '../features/live';
-import { NoWorkspacePage } from '../features/onboarding/NoWorkspacePage';
+import { WorkspaceChooserPage } from '../features/onboarding/WorkspaceChooserPage';
 import type { SidebarSection, User, WorkspaceSummary } from '../types';
 import { WorkspaceContext } from './workspaceContext';
 import type { WorkspaceContextValue, WorkspaceEventListener } from './workspaceContext';
@@ -90,9 +90,9 @@ export function WorkspaceProvider({ children, preferredWorkspaceId }: WorkspaceP
     [workspaceId, setToast],
   );
 
-  const reloadSections = useCallback(() => {
-    if (!workspaceId) return;
-    listSidebarSections(workspaceId)
+  const reloadSections = useCallback((): Promise<void> => {
+    if (!workspaceId) return Promise.resolve();
+    return listSidebarSections(workspaceId)
       .then((sections) =>
         setSidebar((prev) => (prev && prev.workspaceId === workspaceId ? { ...prev, sections } : prev)),
       )
@@ -118,8 +118,12 @@ export function WorkspaceProvider({ children, preferredWorkspaceId }: WorkspaceP
     listWorkspaces()
       .then((list) => {
         setWorkspaces(list);
-        // A workspace the person no longer belongs to is left for the first one that remains.
-        setWorkspaceId((current) => (list.some((w) => w.id === current) ? current : (list[0]?.id ?? null)));
+        // A workspace the person no longer belongs to is left for the first one that remains. While the person
+        // is choosing (no workspace selected) the choice stays open.
+        setWorkspaceId((current) => {
+          if (current === null) return null;
+          return list.some((w) => w.id === current) ? current : (list[0]?.id ?? null);
+        });
       })
       .catch((error: unknown) => setToast(getErrorMessage(error)));
   }, [setToast]);
@@ -129,8 +133,11 @@ export function WorkspaceProvider({ children, preferredWorkspaceId }: WorkspaceP
     setAttempt((value) => value + 1);
   }, []);
 
+  // Back to the main screen with the workspaces and invitations: no workspace is selected, so none is followed.
+  const leaveWorkspace = useCallback(() => setWorkspaceId(null), []);
+
   const enterWorkspace = useCallback((enteredId: string, beforeSwitch?: () => void) => {
-    listWorkspaces()
+    return listWorkspaces()
       .then((list) => {
         // One transition: the router and the selected workspace change together, so the page of the old route
         // never asks the new workspace for a section it does not have.
@@ -175,7 +182,7 @@ export function WorkspaceProvider({ children, preferredWorkspaceId }: WorkspaceP
       currentUser,
       workspaces,
       workspace,
-      selectWorkspace: setWorkspaceId,
+      leaveWorkspace,
       enterWorkspace,
       sections: current?.sections ?? [],
       sectionsReady: current !== null,
@@ -190,6 +197,7 @@ export function WorkspaceProvider({ children, preferredWorkspaceId }: WorkspaceP
     currentUser,
     workspace,
     workspaces,
+    leaveWorkspace,
     enterWorkspace,
     current,
     setSectionPinned,
@@ -200,10 +208,14 @@ export function WorkspaceProvider({ children, preferredWorkspaceId }: WorkspaceP
   ]);
 
   if (loadError) return <LoadError message={loadError} onRetry={retry} />;
-  // Signed in, but not in any workspace yet (for example the only one removed them).
-  if (currentUser && workspaces.length === 0) {
+  // Signed in, but no workspace selected: not in any yet (for example the only one removed them), or the person
+  // pressed "Change workspace".
+  if (currentUser && !workspace) {
     return (
-      <NoWorkspacePage onEntered={enterWorkspace} />
+      <>
+        <WorkspaceChooserPage workspaces={workspaces} onSelect={setWorkspaceId} onEntered={enterWorkspace} />
+        {toast}
+      </>
     );
   }
   if (!value) return null;

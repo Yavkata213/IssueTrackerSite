@@ -7,7 +7,8 @@ import { ApiError } from './errors';
 import { clearFileUrls } from './files';
 import { closeLive } from './live';
 import { request } from './http';
-import { refreshSession, serverSignIn, serverSignOut } from './serverSession';
+import { endSession } from './session';
+import { refreshSession, serverDeleteAccount, serverSignIn, serverSignOut } from './serverSession';
 
 const WRONG_CREDENTIALS = 'Email or password is wrong.';
 
@@ -39,6 +40,17 @@ export async function signOut(): Promise<void> {
   await serverSignOut();
   closeLive();
   clearFileUrls();
+}
+
+/**
+ * DELETE /me: deletes the account for good (see `serverDeleteAccount`). The app then shows the sign-in page, as
+ * after signing out.
+ */
+export async function deleteAccount(password: string): Promise<void> {
+  await serverDeleteAccount(password);
+  closeLive();
+  clearFileUrls();
+  endSession();
 }
 
 // ---- Password reset ---------------------------------------------------

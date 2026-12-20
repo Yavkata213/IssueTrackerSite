@@ -10,6 +10,7 @@ import { SaveBar } from '../../../components/common';
 import type { Section } from '../../../types';
 import { LIMITS } from '../../../utils/limits';
 import { fieldHeight } from '../../../components/settings';
+import { DeleteSectionCard } from './DeleteSectionCard';
 import { IconPicker } from './IconPicker';
 import { SidebarPreview } from './SidebarPreview';
 
@@ -193,6 +194,7 @@ export function GeneralTab({ workspaceId, section, canEdit, onSaved, onNotice }:
             Icons come from a fixed set so every section looks consistent. Only section admins can change it.
           </Typography>
         </Card>
+        <DeleteSectionCard workspaceId={workspaceId} section={section} onNotice={onNotice} />
       </Box>
 
       {canEdit && dirty && (

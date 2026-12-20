@@ -1,7 +1,7 @@
 // The one place that knows the URLs of the app. Links and redirects use these builders;
 // route patterns are used only by the router in App.tsx.
 
-export type SettingsTab = 'general' | 'members' | 'category';
+export type SettingsTab = 'general' | 'members' | 'category' | 'audit';
 export type WorkspaceSettingsTab = 'general' | 'roles' | 'members';
 
 export const paths = {

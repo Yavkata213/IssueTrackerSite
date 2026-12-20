@@ -9,6 +9,7 @@ import { SignInPage } from './features/auth/SignInPage';
 import { SignUpPage } from './features/auth/SignUpPage';
 import { VerifyEmailPage } from './features/auth/VerifyEmailPage';
 import { AssignedPage } from './features/assigned/AssignedPage';
+import { AuditLogPage } from './features/audit/AuditLogPage';
 import { InboxPage } from './features/inbox/InboxPage';
 import { InboxSettingsPage } from './features/inbox/InboxSettingsPage';
 import { IssuePage } from './features/issue/IssuePage';
@@ -52,7 +53,7 @@ function App() {
         <Route path={paths.presets} element={<PresetsPage />} />
         <Route path={routePatterns.sharedPreset} element={<PresetPage />} />
         <Route path={routePatterns.preset} element={<PresetPage />} />
-        <Route path={paths.auditLog} element={<PlaceholderPage title="Audit log" />} />
+        <Route path={paths.auditLog} element={<AuditLogPage />} />
         <Route path={paths.workspaceSettings} element={<WorkspaceSettingsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

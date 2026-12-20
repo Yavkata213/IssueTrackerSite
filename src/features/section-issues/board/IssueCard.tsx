@@ -1,7 +1,12 @@
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
+import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
+import IconButton from '@mui/material/IconButton';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
 import Typography from '@mui/material/Typography';
+import { useState } from 'react';
 import {
   AssigneeGroup,
   CategoryChips,
@@ -20,10 +25,15 @@ interface IssueCardProps {
   assignees: User[];
   /** Boards that mix sections show the section's icon in front of the id. */
   section?: Pick<Section, 'icon' | 'name'>;
+  /** Given only to the workspace owner: adds a menu with "Delete issue". */
+  onDelete?: () => void;
 }
 
 /** Presentational issue card of the board. Dragging is added by `SortableIssueCard`. */
-export function IssueCard({ issue, issueKey, categories, assignees, section }: IssueCardProps) {
+export function IssueCard({ issue, issueKey, categories, assignees, section, onDelete }: IssueCardProps) {
+  const [menu, setMenu] = useState<HTMLElement | null>(null);
+  // The card opens the issue on a click and starts a drag on a press: the menu must do neither.
+  const keepOff = { onPointerDown: (event: { stopPropagation: () => void }) => event.stopPropagation() };
   return (
     <Box
       sx={{
@@ -42,7 +52,43 @@ export function IssueCard({ issue, issueKey, categories, assignees, section }: I
               {issueKey}
             </Typography>
           </Box>
-          <PriorityChip priority={issue.priority} showIcon />
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
+            <PriorityChip priority={issue.priority} showIcon />
+            {onDelete && (
+              <>
+                <IconButton
+                  size="small"
+                  aria-label={`Actions for ${issueKey}`}
+                  aria-haspopup="menu"
+                  {...keepOff}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setMenu(event.currentTarget);
+                  }}
+                  sx={{ p: '2px' }}
+                >
+                  <MoreHorizIcon sx={{ fontSize: 18 }} />
+                </IconButton>
+                <Menu
+                  anchorEl={menu}
+                  open={menu !== null}
+                  onClose={() => setMenu(null)}
+                  onClick={(event) => event.stopPropagation()}
+                  {...keepOff}
+                >
+                  <MenuItem
+                    sx={{ color: 'error.main' }}
+                    onClick={() => {
+                      setMenu(null);
+                      onDelete();
+                    }}
+                  >
+                    Delete issue
+                  </MenuItem>
+                </Menu>
+              </>
+            )}
+          </Box>
         </Box>
         <Typography variant="body2" sx={{ mt: 1, pr: '54px', lineHeight: '18px', overflowWrap: 'anywhere' }}>
           {issue.title}

@@ -1,6 +1,6 @@
 // The inbox: notifications are written by the server when issues change.
 
-import type { InboxPage, InboxTab, NotificationSetting } from '../types';
+import type { InboxPage, InboxTab, NotificationSetting, NotificationSettingChange } from '../types';
 import { serverRequest } from './serverSession';
 import { workspaceUrl } from './urls';
 
@@ -17,7 +17,10 @@ export async function getNewNotificationCount(workspaceId: string): Promise<numb
   return body.count;
 }
 
-/** GET /workspaces/{workspaceId}/inbox/settings: every notification type, on until the person switches it off. */
+/**
+ * GET /workspaces/{workspaceId}/inbox/settings: every notification type. The inbox is on until switched off (except
+ * the 30 days and custom reminders), email is off until switched on.
+ */
 export async function getNotificationSettings(workspaceId: string): Promise<NotificationSetting[]> {
   const body = await serverRequest<{ types: NotificationSetting[] }>({
     method: 'get',
@@ -29,7 +32,7 @@ export async function getNotificationSettings(workspaceId: string): Promise<Noti
 /** PUT /workspaces/{workspaceId}/inbox/settings: changes the given types only; answers with all of them. */
 export async function saveNotificationSettings(
   workspaceId: string,
-  changes: NotificationSetting[],
+  changes: NotificationSettingChange[],
 ): Promise<NotificationSetting[]> {
   const body = await serverRequest<{ types: NotificationSetting[] }>({
     method: 'put',

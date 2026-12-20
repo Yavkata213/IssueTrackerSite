@@ -4,6 +4,7 @@
 
 import type {
   CategoryDetail,
+  DeletedSection,
   RoleDetail,
   RoleInput,
   Section,
@@ -200,4 +201,22 @@ export async function deleteStatus(workspaceId: string, sectionId: string, statu
  */
 export async function createSection(workspaceId: string, input: SectionGeneralInput): Promise<Section> {
   return serverRequest<Section>({ method: 'post', url: `${workspaceUrl(workspaceId)}/sections`, data: input });
+}
+
+/**
+ * DELETE /workspaces/{workspaceId}/sections/{sectionId}   (204)
+ * Hides the section for 30 days (its key stays reserved). Only the workspace owner may do it.
+ */
+export async function deleteSection(workspaceId: string, sectionId: string): Promise<void> {
+  await serverRequest({ method: 'delete', url: sectionUrl(workspaceId, sectionId) });
+}
+
+/** GET /workspaces/{workspaceId}/deleted-sections: sections that can still be restored (owner only). */
+export async function listDeletedSections(workspaceId: string): Promise<DeletedSection[]> {
+  return serverRequest<DeletedSection[]>({ method: 'get', url: `/workspaces/${workspaceId}/deleted-sections` });
+}
+
+/** POST /workspaces/{workspaceId}/sections/{sectionId}/restore   (204, owner only) */
+export async function restoreSection(workspaceId: string, sectionId: string): Promise<void> {
+  await serverRequest({ method: 'post', url: `${sectionUrl(workspaceId, sectionId)}/restore` });
 }

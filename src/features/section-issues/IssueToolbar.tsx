@@ -1,10 +1,11 @@
 import Box from '@mui/material/Box';
 import { FilterButton, SearchField, SelectButton, ToggleChip } from '../../components/common';
 import type { SelectOption } from '../../components/common';
-import type { PresetGroupBy } from '../../types';
+import type { PresetGroupBy, Status } from '../../types';
 import { GROUP_BY_LABELS, NO_GROUPING } from '../workspace-issues/groups';
 import type { GroupChoice } from '../workspace-issues/groups';
 import type { IssueFilterState } from './filters';
+import { HiddenStatusesButton } from './HiddenStatusesButton';
 
 export type IssueView = 'board' | 'table';
 /** The grouping of a section: the same choices as a preset, except "Section" (one section only); null is none. */
@@ -33,6 +34,10 @@ interface IssueToolbarProps {
   onViewChange: (view: IssueView) => void;
   groupBy: GroupBy;
   onGroupByChange: (groupBy: GroupBy) => void;
+  /** Statuses this person hid; the button shows while the grouping is by status and there are some. */
+  hiddenStatuses: Status[];
+  onShowStatus: (statusId: string) => void;
+  onShowAllStatuses: () => void;
 }
 
 export function IssueToolbar({
@@ -45,6 +50,9 @@ export function IssueToolbar({
   onViewChange,
   groupBy,
   onGroupByChange,
+  hiddenStatuses,
+  onShowStatus,
+  onShowAllStatuses,
 }: IssueToolbarProps) {
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
@@ -64,6 +72,9 @@ export function IssueToolbar({
         <FilterButton count={dialogFilterCount} onClick={onOpenFilter} />
       </Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+        {groupBy === 'status' && hiddenStatuses.length > 0 && (
+          <HiddenStatusesButton hidden={hiddenStatuses} onShow={onShowStatus} onShowAll={onShowAllStatuses} />
+        )}
         <SelectButton label="View" value={view} options={VIEW_OPTIONS} onChange={onViewChange} />
         <SelectButton
           label="Group by"

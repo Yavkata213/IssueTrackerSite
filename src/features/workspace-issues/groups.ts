@@ -45,10 +45,16 @@ function dueBucketOf(issue: IssueListItem): DueBucket {
   return days <= WEEK_DAYS ? 'week' : 'later';
 }
 
+function withIssues(groups: IssueGroup[]): IssueGroup[] {
+  return groups.filter((group) => group.issues.length > 0);
+}
+
 /**
- * Splits the issues into the columns of the board. Priority and due date always show all their columns (an empty
- * column is fine); completed issues, when they are shown, go to their own "Done" column under due date, because a
- * finished issue is not "overdue".
+ * Splits the issues into the columns of the board. Priority, due date, section and assignee show only the columns
+ * that have issues (these boards are read-only, so an empty column is no drop target and only takes room; with many
+ * members or sections it would be a long row of nothing). Status keeps all its columns: they are the section's own.
+ * Completed issues, when they are shown, go to their own "Done" column under due date, because a finished issue is
+ * not "overdue".
  */
 export function groupIssues(
   issues: IssueListItem[],
@@ -58,12 +64,14 @@ export function groupIssues(
   statuses: Status[],
 ): IssueGroup[] {
   if (groupBy === 'priority') {
-    return PRIORITIES.map(({ value, title }) => ({
-      id: value,
-      title,
-      color: null,
-      issues: issues.filter((issue) => issue.priority === value),
-    }));
+    return withIssues(
+      PRIORITIES.map(({ value, title }) => ({
+        id: value,
+        title,
+        color: null,
+        issues: issues.filter((issue) => issue.priority === value),
+      })),
+    );
   }
 
   if (groupBy === 'dueDate') {
@@ -74,16 +82,18 @@ export function groupIssues(
       issues: issues.filter((issue) => dueBucketOf(issue) === id),
     }));
     const done = issues.filter((issue) => dueBucketOf(issue) === 'done');
-    return done.length > 0 ? [...columns, { id: 'done', title: 'Done', color: null, issues: done }] : columns;
+    return withIssues([...columns, { id: 'done', title: 'Done', color: null, issues: done }]);
   }
 
   if (groupBy === 'section') {
-    return sections.map((section) => ({
-      id: section.id,
-      title: section.name,
-      color: null,
-      issues: issues.filter((issue) => issue.sectionId === section.id),
-    }));
+    return withIssues(
+      sections.map((section) => ({
+        id: section.id,
+        title: section.name,
+        color: null,
+        issues: issues.filter((issue) => issue.sectionId === section.id),
+      })),
+    );
   }
 
   if (groupBy === 'assignee') {
@@ -94,9 +104,7 @@ export function groupIssues(
       issues: issues.filter((issue) => issue.assigneeIds.includes(user.id)),
     }));
     const unassigned = issues.filter((issue) => issue.assigneeIds.length === 0);
-    return unassigned.length > 0
-      ? [...people, { id: 'unassigned', title: 'Unassigned', color: null, issues: unassigned }]
-      : people;
+    return withIssues([...people, { id: 'unassigned', title: 'Unassigned', color: null, issues: unassigned }]);
   }
 
   if (groupBy === 'status' && sections.length === 1) {

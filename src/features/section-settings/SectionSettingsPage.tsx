@@ -1,4 +1,6 @@
 import Box from '@mui/material/Box';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { getSectionSettings } from '../../api';
@@ -13,13 +15,14 @@ import { thinScrollbar } from '../../theme';
 import type { Section } from '../../types';
 import { hasPermission, PERMISSION } from '../../utils/permissions';
 import { isValidSectionKey } from '../../utils/sectionKey';
+import { AuditTab } from './audit/AuditTab';
 import { CategoryTab } from './category/CategoryTab';
 import { GeneralTab } from './general/GeneralTab';
 import { MembersRolesTab } from './members/MembersRolesTab';
-import { SETTINGS_TABS } from './tabs';
+import { AUDIT_DESCRIPTION, SETTINGS_TABS } from './tabs';
 
 function parseTab(value: string | null): SettingsTab {
-  return value === 'members' || value === 'category' ? value : 'general';
+  return value === 'members' || value === 'category' || value === 'audit' ? value : 'general';
 }
 
 /** Route entry. Remounts the content when the section or workspace changes. */
@@ -43,7 +46,7 @@ function MessagePage({ crumbs, title, text }: { crumbs: string[]; title: string;
 function SectionSettingsContent({ sectionKey }: { sectionKey: string }) {
   const { workspace, reloadSections } = useWorkspace();
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab = parseTab(searchParams.get('tab'));
+  const requestedTab = parseTab(searchParams.get('tab'));
   const keyIsValid = isValidSectionKey(sectionKey);
 
   const { data, forbidden, loadError, retry, refresh, patch: patchData } = useSettingsData(
@@ -95,15 +98,21 @@ function SectionSettingsContent({ sectionKey }: { sectionKey: string }) {
   if (data === undefined) {
     return <PageLayout breadcrumbs={[{ label: workspace.name }]}>{null}</PageLayout>;
   }
+  const { section, permissions } = data;
+  // The audit log is a separate view, for people who may read it. A copied address without that right shows the
+  // settings instead.
+  const canViewAudit = hasPermission(permissions, PERMISSION.sectionAuditView);
+  const showAudit = requestedTab === 'audit' && canViewAudit;
+  const tab = requestedTab === 'audit' ? 'general' : requestedTab;
+
   // Opened with an old key (or after a key change): go to the current address.
   if (data.section.key !== sectionKey.toUpperCase()) {
-    return <Navigate to={paths.sectionSettings(data.section.key, tab)} replace />;
+    return <Navigate to={paths.sectionSettings(data.section.key, showAudit ? 'audit' : tab)} replace />;
   }
 
-  const { section, permissions } = data;
-  const tabInfo = SETTINGS_TABS.find((t) => t.value === tab) ?? SETTINGS_TABS[0];
+  const tabInfo = SETTINGS_TABS.find((entry) => entry.value === tab) ?? SETTINGS_TABS[0];
   const panel = (id: SettingsTab) => ({
-    display: tab === id ? 'flex' : 'none',
+    display: !showAudit && tab === id ? 'flex' : 'none',
     flexDirection: 'column',
     flex: 1,
     minHeight: 0,
@@ -119,16 +128,30 @@ function SectionSettingsContent({ sectionKey }: { sectionKey: string }) {
           <BackButton to={paths.section(section.key)} label="Back to section" />
         </Box>
         <Typography variant="body2" color="text.secondary">
-          {tabInfo.description}
+          {showAudit ? AUDIT_DESCRIPTION : tabInfo.description}
         </Typography>
       </Box>
-      <Box sx={{ mt: 4, flexShrink: 0 }}>
-        <SettingsTabSelect
-          tabs={SETTINGS_TABS}
-          value={tab}
-          onChange={(next) => setSearchParams(next === 'general' ? {} : { tab: next }, { replace: true })}
-        />
-      </Box>
+      {canViewAudit && (
+        <Tabs
+          value={showAudit ? 'audit' : 'settings'}
+          onChange={(_event, next: string) => setSearchParams(next === 'audit' ? { tab: 'audit' } : {}, { replace: true })}
+          aria-label="Settings or audit log"
+          sx={{ mt: 3, flexShrink: 0, borderBottom: 1, borderColor: 'divider' }}
+        >
+          <Tab value="settings" label="Settings" />
+          <Tab value="audit" label="Audit log" />
+        </Tabs>
+      )}
+      {!showAudit && (
+        <Box sx={{ mt: canViewAudit ? 3 : 4, flexShrink: 0 }}>
+          <SettingsTabSelect
+            tabs={SETTINGS_TABS}
+            value={tab}
+            divider={canViewAudit ? 'select' : 'full'}
+            onChange={(next) => setSearchParams(next === 'general' ? {} : { tab: next }, { replace: true })}
+          />
+        </Box>
+      )}
       <Box sx={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <Box sx={{ ...panel('general'), overflowY: 'auto', ...thinScrollbar }}>
           <GeneralTab
@@ -161,6 +184,11 @@ function SectionSettingsContent({ sectionKey }: { sectionKey: string }) {
             onNotice={setNotice}
           />
         </Box>
+        {showAudit && (
+          <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+            <AuditTab workspaceId={workspace.id} sectionId={section.id} />
+          </Box>
+        )}
       </Box>
       {toast}
     </PageLayout>

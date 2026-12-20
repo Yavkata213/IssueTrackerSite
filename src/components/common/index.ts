@@ -6,6 +6,7 @@ export { DueDateLabel } from './DueDateLabel';
 export { ErrorToast } from './ErrorToast';
 export { FilterButton } from './FilterButton';
 export { LoadError } from './LoadError';
+export { PasswordConfirmDialog } from './PasswordConfirmDialog';
 export { PriorityChip } from './PriorityChip';
 export { SaveBar } from './SaveBar';
 export { SearchField } from './SearchField';

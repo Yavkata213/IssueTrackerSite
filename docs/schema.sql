@@ -2,9 +2,9 @@
 -- Workspace Task & Issue Tracker - database schema
 -- PostgreSQL 13+ (one shared schema, multi-tenant by workspace_id)
 --
--- Flyway migration V1 and the source of truth for tables and field names. Until
--- something is deployed this file is edited in place (then drop and recreate the
--- local database); afterwards changes go into V2 and later.
+-- Flyway migration V1 and the source of truth for tables and field names. FROZEN: it is
+-- never edited again (a test checks its checksum); every later change goes into V2,
+-- V3, ... The copy for the frontend (IssueTrackerSite/docs/schema.sql) gets each of them appended.
 -- The frontend types (IssueTrackerSite/src/types/index.ts) follow it in camelCase.
 -- Permission keys in the `permissions` seed data must match the keys in
 -- IssueTrackerSite/src/utils/permissions.ts.
@@ -160,8 +160,13 @@ CREATE TABLE workspaces (
     logo_updated_at  timestamp,                        -- when the logo (table workspace_logos) was last set; null: no logo, the UI shows the first letter. Also the cache-busting version in the logo URL
     default_role_id  uuid,                             -- WORKSPACE-scope role of new members; the foreign key is added after `roles`
     created_at       timestamp   NOT NULL DEFAULT (now() AT TIME ZONE 'utc'),
+    -- Soft delete: a deleted workspace is hidden from everyone (Java filters `deleted_at IS NULL`) and its owner can
+    -- restore it until the nightly clean-up deletes the row for good (30 days). The slug stays reserved meanwhile.
+    deleted_at       timestamp,
+    deleted_by       uuid        REFERENCES users (id) ON DELETE SET NULL,
     CHECK (btrim(name) <> '' AND length(name) <= 60)
 );
+CREATE INDEX idx_workspaces_deleted ON workspaces (deleted_at) WHERE deleted_at IS NOT NULL;   -- the purge and the owner's list of deleted workspaces
 
 -- The uploaded logo of a workspace: a square PNG or JPG of 128 to 4096 px and at most 2 MB (Java checks
 -- the real content). At most one per workspace. Kept apart from `workspaces`, which is read often.
@@ -296,6 +301,10 @@ CREATE TABLE sections (
     created_by     uuid        REFERENCES users (id) ON DELETE SET NULL,
     created_at     timestamp   NOT NULL DEFAULT (now() AT TIME ZONE 'utc'),
     updated_at     timestamp   NOT NULL DEFAULT (now() AT TIME ZONE 'utc'),
+    -- Soft delete, like workspaces.deleted_at: hidden until restored or deleted for good after 30 days. The key stays
+    -- reserved meanwhile (UNIQUE below). A deleted workspace hides its sections without touching them.
+    deleted_at     timestamp,
+    deleted_by     uuid        REFERENCES users (id) ON DELETE SET NULL,
     UNIQUE (workspace_id, key),
     CHECK (btrim(name) <> '' AND length(name) <= 60),
     CHECK (length(description) <= 280),
@@ -305,6 +314,7 @@ CREATE TABLE sections (
 
 -- uq_roles_section_name (above) also serves the lookup of the roles of a section and this cascade.
 ALTER TABLE roles ADD FOREIGN KEY (section_id) REFERENCES sections (id) ON DELETE CASCADE;
+CREATE INDEX idx_sections_deleted ON sections (deleted_at) WHERE deleted_at IS NOT NULL;   -- the purge and the list of deleted sections
 
 -- Old keys keep working: IT-152 -> new key resolves through this table. A row is added when a
 -- key changes and removed when a section takes its old key back. Small table, so there is no
@@ -423,13 +433,13 @@ CREATE TABLE issue_assignees (
 CREATE INDEX idx_issue_assignees_user ON issue_assignees (workspace_id, user_id);   -- "Assigned to me"
 
 -- Append-only history behind the Activity log ("Maria K. was assigned by Andrey N."). Written in
--- the same transaction as the change to issue_assignees. user_id has no ON DELETE rule on
--- purpose: accounts are deactivated, not deleted, so the history stays complete.
+-- the same transaction as the change to issue_assignees. The rows about a person go with their
+-- account (deleting an account removes what the person was assigned to; actor_id becomes null).
 CREATE TABLE assignment_events (
     id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     workspace_id  uuid             NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
     issue_id      uuid             NOT NULL REFERENCES issues (id)     ON DELETE CASCADE,
-    user_id       uuid             NOT NULL REFERENCES users (id),            -- who was (un)assigned
+    user_id       uuid             NOT NULL REFERENCES users (id) ON DELETE CASCADE,  -- who was (un)assigned
     actor_id      uuid             REFERENCES users (id) ON DELETE SET NULL,  -- who did it
     event         assignment_event NOT NULL,
     created_at    timestamp        NOT NULL DEFAULT (now() AT TIME ZONE 'utc')
@@ -569,11 +579,32 @@ CREATE TABLE notification_preferences (
     type          text        NOT NULL,
     channel       text        NOT NULL,
     enabled       boolean     NOT NULL,
+    -- Only on the IN_APP row of type DUE_IN_CUSTOM: how many days before the due date the person wants the reminder
+    -- (1 to 365; null means the default of 3). One value for both channels.
+    days          integer,
     updated_at    timestamp   NOT NULL DEFAULT (now() AT TIME ZONE 'utc'),
     UNIQUE (user_id, workspace_id, type, channel),
     CHECK (btrim(type) <> '' AND length(type) <= 50),
-    CHECK (btrim(channel) <> '' AND length(channel) <= 20)
+    CHECK (btrim(channel) <> '' AND length(channel) <= 20),
+    CHECK (days IS NULL OR days BETWEEN 1 AND 365)
 );
+
+-- Which due-date notices were already sent: one row per issue, person, kind and due date, so a notice is sent once and
+-- a new due date starts again. kind: DUE_IN_30, DUE_IN_7, DUE_IN_1, DUE_IN_CUSTOM:<days> or OVERDUE. Written by
+-- DueDateReminderService; a row is also written for the larger reminders that a late-created issue skips. Old rows
+-- are deleted by the nightly clean-up.
+CREATE TABLE due_notice_log (
+    id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    workspace_id  uuid        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    issue_id      uuid        NOT NULL REFERENCES issues (id)     ON DELETE CASCADE,
+    user_id       uuid        NOT NULL REFERENCES users (id)      ON DELETE CASCADE,
+    kind          text        NOT NULL,
+    due_date      date        NOT NULL,
+    sent_at       timestamp   NOT NULL DEFAULT (now() AT TIME ZONE 'utc'),
+    UNIQUE (issue_id, user_id, kind, due_date),
+    CHECK (btrim(kind) <> '' AND length(kind) <= 30)
+);
+CREATE INDEX idx_due_notice_log_due ON due_notice_log (due_date);   -- the nightly clean-up
 
 -- Invitations: how people get into a workspace. The link in the email carries a random token;
 -- only its hash is stored. The people who may invite (workspace.members.invite) never see the link.
@@ -607,12 +638,12 @@ CREATE UNIQUE INDEX uq_invitations_pending ON invitations (workspace_id, email) 
 -- INSERT and SELECT only. Every state-changing request writes one entry in the same transaction.
 -- ---------------------------------------------------------------------
 
--- Workspace-level events: members, roles, permissions, invitations, section create/delete, settings.
+-- Workspace-level events: members, roles, permissions, invitations, section create/delete/restore, workspace delete/restore, settings.
 CREATE TABLE workspace_audit_log (
     id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     workspace_id  uuid        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
     actor_id      uuid        REFERENCES users (id) ON DELETE SET NULL,
-    action        text        NOT NULL,            -- 'workspace.updated', 'role.created', 'role.updated', 'role.deleted', 'member.role.changed', 'invitation.created', 'invitation.accepted', 'invitation.revoked'
+    action        text        NOT NULL,            -- 'workspace.created', 'workspace.updated', 'workspace.owner_transferred', 'workspace.deleted', 'workspace.restored', 'section.created', 'section.deleted', 'section.restored', 'role.created', 'role.updated', 'role.deleted', 'member.role.changed', 'invitation.created', 'invitation.resent', 'invitation.accepted', 'invitation.revoked'
     target_type   text        NOT NULL,            -- 'MEMBER', 'ROLE', 'SECTION', 'WORKSPACE', 'INVITATION'
     target_id     uuid,
     details       jsonb,
@@ -629,7 +660,7 @@ CREATE TABLE section_audit_log (
     workspace_id  uuid        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
     section_id    uuid        NOT NULL REFERENCES sections (id)   ON DELETE CASCADE,
     actor_id      uuid        REFERENCES users (id) ON DELETE SET NULL,
-    action        text        NOT NULL,            -- 'section.updated', 'category.created', 'member.added', 'member.removed', 'issue.completed', 'status.renamed', ...
+    action        text        NOT NULL,            -- 'section.updated', 'issue.created', 'issue.deleted', 'issue.description_restored', 'attachment.added', 'attachment.deleted', 'comment.added', 'comment.edited', 'comment.deleted', 'category.*', 'status.*', 'role.*', 'member.added', 'member.removed'
     entity_type   text        NOT NULL,            -- 'ISSUE', 'STATUS', 'CATEGORY', 'SECTION', 'MEMBER', 'ROLE'
     entity_id     uuid,
     issue_id      uuid,                            -- a plain value, not a foreign key, so the log survives issue deletion
@@ -642,6 +673,7 @@ CREATE TABLE section_audit_log (
     CHECK (length(field) <= 60)
 );
 CREATE INDEX idx_section_audit_log ON section_audit_log (section_id, created_at DESC);   -- the section Audit log
+CREATE INDEX idx_section_audit_log_paging ON section_audit_log (section_id, id DESC);   -- newest-first paging by id
 -- (Add an index on issue_id when a page needs the history of one issue from this table.)
 
 -- ---------------------------------------------------------------------
@@ -662,7 +694,7 @@ CREATE INDEX idx_section_audit_log ON section_audit_log (section_id, created_at 
 --   FOREACH t IN ARRAY ARRAY[
 --     'roles', 'sections', 'section_key_history', 'section_members', 'statuses', 'categories',
 --     'issues', 'issue_categories', 'issue_assignees', 'assignment_events', 'issue_comments',
---     'attachments', 'attachment_data', 'issue_doc_updates', 'issue_description_versions', 'presets', 'notifications', 'notification_preferences',
+--     'attachments', 'attachment_data', 'issue_doc_updates', 'issue_description_versions', 'presets', 'notifications', 'notification_preferences', 'due_notice_log',
 --     'workspace_audit_log', 'section_audit_log'
 --   ] LOOP
 --     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);

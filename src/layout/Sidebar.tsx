@@ -2,6 +2,7 @@ import AssignmentIndIcon from '@mui/icons-material/AssignmentInd';
 import FirstPageIcon from '@mui/icons-material/FirstPage';
 import HistoryIcon from '@mui/icons-material/History';
 import AddIcon from '@mui/icons-material/Add';
+import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
 import LogoutIcon from '@mui/icons-material/Logout';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import NotificationsIcon from '@mui/icons-material/Notifications';
@@ -28,6 +29,7 @@ import type { SidebarSection } from '../types';
 import { hasPermission, PERMISSION } from '../utils/permissions';
 import { CollapsibleGroup } from './sidebar/CollapsibleGroup';
 import { CreateSectionDialog } from './sidebar/CreateSectionDialog';
+import { DeleteAccountDialog } from './sidebar/DeleteAccountDialog';
 import { JumpTo } from './sidebar/JumpTo';
 import { NavItem } from './sidebar/NavItem';
 import { PresetsGroup } from './sidebar/PresetsGroup';
@@ -47,6 +49,10 @@ function GroupLabel({ children, action }: { children: ReactNode; action?: ReactN
       {action}
     </Box>
   );
+}
+
+function GroupDivider() {
+  return <Divider sx={{ my: 1.5 }} />;
 }
 
 function SectionNavItem({ section }: { section: SidebarSection }) {
@@ -87,6 +93,7 @@ export function Sidebar() {
   const { toggleSidebar } = useShell();
   const [filter, setFilter] = useState('');
   const [userMenu, setUserMenu] = useState<HTMLElement | null>(null);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const { signOut } = useAuth();
   const themeItems = useThemeModeItems(() => setUserMenu(null));
   // `end: false` keeps the section active on its sub-pages (settings) too.
@@ -95,6 +102,7 @@ export function Sidebar() {
   const issueMatch = useMatch({ path: routePatterns.issue });
   // Hidden without the permission; the backend refuses the requests anyway.
   const canOpenWorkspaceSettings = hasPermission(workspace.permissions, PERMISSION.workspaceSettingsEdit);
+  const canOpenAuditLog = hasPermission(workspace.permissions, PERMISSION.workspaceSectionsAudit);
   const canCreateSection = hasPermission(workspace.permissions, PERMISSION.workspaceSectionsCreate);
 
   const query = filter.trim().toLowerCase();
@@ -143,12 +151,12 @@ export function Sidebar() {
           <NavItem to={paths.assigned} label="Assigned to me" icon={<AssignmentIndIcon />} />
         </Box>
 
-        <Box sx={{ mt: 1.5 }}>
-          <PresetsGroup />
-        </Box>
+        <GroupDivider />
+        <PresetsGroup />
 
         {pinned.length > 0 && (
-          <Box sx={{ mt: 1.5 }}>
+          <>
+            <GroupDivider />
             <GroupLabel>
               Pinned
               <PushPinIcon sx={{ fontSize: 12, color: 'text.secondary' }} />
@@ -158,10 +166,11 @@ export function Sidebar() {
                 <SectionNavItem key={section.id} section={section} />
               ))}
             </Box>
-          </Box>
+          </>
         )}
 
-        <Box sx={{ mt: 1.5 }}>
+        <GroupDivider />
+        <Box>
           <CollapsibleGroup
             storageKey="sections"
             title="Sections"
@@ -205,15 +214,17 @@ export function Sidebar() {
         </Box>
       </Box>
 
-      <Box sx={{ flexShrink: 0, px: 1, pt: '10px', pb: '10px', borderTop: 1, borderColor: 'divider' }}>
-        <GroupLabel>Admin</GroupLabel>
-        <Box sx={{ mt: '4px' }}>
-          <NavItem to={paths.auditLog} label="Audit log" icon={<HistoryIcon />} />
-          {canOpenWorkspaceSettings && (
-            <NavItem to={paths.workspaceSettings} label="Workspace settings" icon={<SettingsIcon />} />
-          )}
+      {(canOpenAuditLog || canOpenWorkspaceSettings) && (
+        <Box sx={{ flexShrink: 0, px: 1, pt: '10px', pb: '10px', borderTop: 1, borderColor: 'divider' }}>
+          <GroupLabel>Admin</GroupLabel>
+          <Box sx={{ mt: '4px' }}>
+            {canOpenAuditLog && <NavItem to={paths.auditLog} label="Audit log" icon={<HistoryIcon />} />}
+            {canOpenWorkspaceSettings && (
+              <NavItem to={paths.workspaceSettings} label="Workspace settings" icon={<SettingsIcon />} />
+            )}
+          </Box>
         </Box>
-      </Box>
+      )}
 
       <Box
         sx={{
@@ -257,8 +268,19 @@ export function Sidebar() {
             <LogoutIcon fontSize="small" sx={{ mr: 1.5 }} />
             Sign out
           </MenuItem>
+          <MenuItem
+            sx={{ color: 'error.main' }}
+            onClick={() => {
+              setUserMenu(null);
+              setDeletingAccount(true);
+            }}
+          >
+            <DeleteForeverIcon fontSize="small" sx={{ mr: 1.5 }} />
+            Delete account
+          </MenuItem>
         </Menu>
       </Box>
+      {deletingAccount && <DeleteAccountDialog onClose={() => setDeletingAccount(false)} />}
       {creatingSection && (
         <CreateSectionDialog
           open

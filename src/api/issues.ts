@@ -200,3 +200,11 @@ export async function createIssue(
     data: input,
   });
 }
+
+/**
+ * DELETE /workspaces/{workspaceId}/sections/{sectionId}/issues/{issueId}   (204)
+ * Deletes the issue for good, with its comments, files, history and assignments. Only the workspace owner may do it.
+ */
+export async function deleteIssue(workspaceId: string, sectionId: string, issueId: string): Promise<void> {
+  await serverRequest({ method: 'delete', url: issueUrl(workspaceId, sectionId, issueId) });
+}

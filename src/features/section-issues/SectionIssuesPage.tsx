@@ -5,15 +5,26 @@ import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
-import { createIssue, createStatus, deleteStatus, getErrorMessage, getSectionBoard, moveIssue, reorderStatuses, updateStatus } from '../../api';
+import {
+  createIssue,
+  createStatus,
+  deleteIssue,
+  deleteStatus,
+  getErrorMessage,
+  getSectionBoard,
+  moveIssue,
+  reorderStatuses,
+  updateStatus,
+} from '../../api';
 import { paths } from '../../app/paths';
 import { useWorkspace } from '../../app/workspaceContext';
 import { ConfirmDialog, useNotice, LoadError } from '../../components/common';
 import { PageLayout } from '../../layout/PageLayout';
-import type { IssueDetailData, SectionBoardData, Status } from '../../types';
+import type { IssueDetailData, IssueListItem, SectionBoardData, Status } from '../../types';
 import { isOverdue } from '../../utils/dates';
 import { hasPermission, PERMISSION } from '../../utils/permissions';
 import { isValidSectionKey } from '../../utils/sectionKey';
+import { DELETE_ISSUE_WARNING } from '../issue/deleteIssueWarning';
 import { IssuePanel } from '../issue/IssuePanel';
 import { useIssuePanel } from '../issue/useIssuePanel';
 import { changesAccess, useGatheredReload, useLiveSection, useWorkspaceEvents } from '../live';
@@ -26,6 +37,7 @@ import { IssueToolbar } from './IssueToolbar';
 import type { GroupBy, IssueView } from './IssueToolbar';
 import { SectionFilterDialog } from './SectionFilterDialog';
 import { TableView } from './table/TableView';
+import { useHiddenStatuses } from './useHiddenStatuses';
 
 function parseView(value: string | null): IssueView {
   return value === 'table' ? 'table' : 'board';
@@ -175,6 +187,23 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
   const [editingStatus, setEditingStatus] = useState<Status | null>(null);
   const [deletingStatus, setDeletingStatus] = useState<Status | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deletingIssue, setDeletingIssue] = useState<IssueListItem | null>(null);
+  const isOwner = workspace.ownerId === currentUser.id;
+
+  const confirmDeleteIssue = () => {
+    if (!sectionId || !deletingIssue) return;
+    const issue = deletingIssue;
+    setDeleteBusy(true);
+    deleteIssue(workspace.id, sectionId, issue.id)
+      .then(() => {
+        setData((prev) => (prev ? { ...prev, issues: prev.issues.filter((i) => i.id !== issue.id) } : prev));
+      })
+      .catch((error: unknown) => setNotice(getErrorMessage(error)))
+      .finally(() => {
+        setDeleteBusy(false);
+        setDeletingIssue(null);
+      });
+  };
 
   /** Creates the issue in the column and shows it at the top; a failure is shown and rethrown so the card stays open. */
   const handleCreateIssue = useCallback(
@@ -243,6 +272,28 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
     [data],
   );
 
+  const statusIds = useMemo(() => (data?.statuses ?? []).map((status) => status.id), [data]);
+  const hiddenStatuses = useHiddenStatuses(currentUser.id, sectionId ?? '', statusIds);
+  // Hiding applies to the grouping by status only (board columns and table groups); other groupings show every issue.
+  const statusesShown = useMemo(
+    () => (data?.statuses ?? []).filter((status) => !hiddenStatuses.hiddenIds.has(status.id)),
+    [data, hiddenStatuses.hiddenIds],
+  );
+  const statusesHidden = useMemo(
+    () => (data?.statuses ?? []).filter((status) => hiddenStatuses.hiddenIds.has(status.id)),
+    [data, hiddenStatuses.hiddenIds],
+  );
+
+  /** The board moves only the columns it shows: the hidden ones keep their places among the others. */
+  const handleReorderShown = (shownOrder: string[]) => {
+    const queue = [...shownOrder];
+    handleReorderStatuses(
+      (data?.statuses ?? []).map((status) =>
+        hiddenStatuses.hiddenIds.has(status.id) ? status.id : (queue.shift() ?? status.id),
+      ),
+    );
+  };
+
   const visibleIssues = useMemo(
     () => (data ? filterIssues(data.issues, filters, data.section.key, currentUser.id) : []),
     [data, filters, currentUser.id],
@@ -290,7 +341,8 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
           <Typography variant="h1" component="h1">
             {section.name}
           </Typography>
-          {hasPermission(permissions, PERMISSION.sectionSettingsEdit) && (
+          {(hasPermission(permissions, PERMISSION.sectionSettingsEdit) ||
+            hasPermission(permissions, PERMISSION.sectionAuditView)) && (
             <IconButton
               component={Link}
               to={paths.sectionSettings(section.key)}
@@ -317,6 +369,9 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
             onViewChange={setView}
             groupBy={groupBy}
             onGroupByChange={setGroupBy}
+            hiddenStatuses={statusesHidden}
+            onShowStatus={hiddenStatuses.show}
+            onShowAllStatuses={hiddenStatuses.showAll}
           />
         </Box>
       </Box>
@@ -334,7 +389,7 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
         ) : view === 'board' ? (
           <BoardView
             sectionKey={section.key}
-            statuses={data.statuses}
+            statuses={statusesShown}
             issues={visibleIssues}
             categoriesById={maps.categoriesById}
             usersById={maps.usersById}
@@ -342,18 +397,20 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
             canReorderStatuses={hasPermission(permissions, PERMISSION.statusesManage)}
             onMoveIssue={handleMoveIssue}
             onOpenIssue={openIssue}
-            onReorderStatuses={handleReorderStatuses}
+            onReorderStatuses={handleReorderShown}
             canCreateIssues={hasPermission(permissions, PERMISSION.issueCreate)}
             canManageStatuses={hasPermission(permissions, PERMISSION.statusesManage)}
             onCreateIssue={handleCreateIssue}
             onAddStatus={handleAddStatus}
             onEditStatus={setEditingStatus}
             onDeleteStatus={setDeletingStatus}
+            onHideStatus={(status) => hiddenStatuses.hide(status.id)}
+            onDeleteIssue={isOwner ? setDeletingIssue : undefined}
           />
         ) : (
           <TableView
             section={section}
-            statuses={data.statuses}
+            statuses={groupBy === 'status' ? statusesShown : data.statuses}
             members={data.members}
             groupBy={groupBy}
             issues={visibleIssues}
@@ -384,6 +441,16 @@ function SectionIssuesContent({ sectionKey }: { sectionKey: string }) {
         busy={deleteBusy}
         onConfirm={confirmDeleteStatus}
         onClose={() => setDeletingStatus(null)}
+      />
+      <ConfirmDialog
+        open={deletingIssue !== null}
+        title="Delete issue"
+        message={`Delete ${deletingIssue ? formatIssueId(sectionKey, deletingIssue.number) : ''} for good? ${DELETE_ISSUE_WARNING}`}
+        confirmLabel="Delete"
+        destructive
+        busy={deleteBusy}
+        onConfirm={confirmDeleteIssue}
+        onClose={() => setDeletingIssue(null)}
       />
       {toast}
     </PageLayout>

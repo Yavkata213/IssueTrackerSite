@@ -12,6 +12,9 @@ import { SaveBar, WorkspaceLogo } from '../../../components/common';
 import { EditorCard, EditorHeader, fieldHeight, FieldLabel, RoleAvatar } from '../../../components/settings';
 import type { RoleDetail, Workspace } from '../../../types';
 import { LIMITS } from '../../../utils/limits';
+import { DeletedSectionsCard } from './DeletedSectionsCard';
+import { DeleteWorkspaceCard } from './DeleteWorkspaceCard';
+import { TransferOwnershipCard } from './TransferOwnershipCard';
 import { textWidth } from '../../../utils/textWidth';
 import {
   isValidWorkspaceSlug,
@@ -279,6 +282,9 @@ export function GeneralTab({ workspace, roles, canEdit, onSaved, onNotice }: Gen
           </Box>
         </EditorCard>
       </Box>
+      <TransferOwnershipCard />
+      <DeletedSectionsCard />
+      <DeleteWorkspaceCard />
 
       {canEdit && dirty && (
         <SaveBar

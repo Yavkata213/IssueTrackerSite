@@ -190,7 +190,7 @@ export function MembersRolesTab({ workspaceId, section, roles, catalog, canEdit,
 
       {canEdit && editor.dirty && selected && (
         <SaveBar
-          message={`Changes apply immediately to everyone with this role (${selected.memberCount} in this section) and are saved to the workspace audit log.`}
+          message={`Changes apply immediately to everyone with this role (${selected.memberCount} in this section) and are saved to the section audit log.`}
           onDiscard={() => {
             setNameError(undefined);
             editor.discard();

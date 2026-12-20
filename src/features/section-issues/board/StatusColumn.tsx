@@ -28,9 +28,11 @@ interface StatusColumnProps {
   onMoveRight?: () => void;
   /** Creates an issue with this title in the column; without it (no `issue.create`) there is no + button. */
   onCreateIssue?: (title: string) => Promise<void>;
-  /** Opens the name and colour dialog; without it (no `section.statuses.manage`) there is no column menu. */
+  /** Opens the name and colour dialog; without it (no `section.statuses.manage`) the menu has no managing entries. */
   onEdit?: () => void;
   onDelete?: () => void;
+  /** Hides the column for this person; without it (and without the managing entries) there is no column menu. */
+  onHide?: () => void;
   /** Replaces the grip in the header; the sortable wrapper passes the real drag handle. */
   dragHandle?: ReactNode;
   children: ReactNode;
@@ -47,11 +49,13 @@ export function StatusColumn({
   onCreateIssue,
   onEdit,
   onDelete,
+  onHide,
   dragHandle,
   children,
 }: StatusColumnProps) {
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [adding, setAdding] = useState(false);
+  const hasMenu = Boolean((onEdit && onDelete) || onHide);
 
   return (
     <Box
@@ -84,7 +88,7 @@ export function StatusColumn({
             <AddIcon />
           </IconButton>
         )}
-        {onEdit && onDelete && (
+        {hasMenu && (
           <IconButton
             size="small"
             aria-label={`${status.name} column menu`}
@@ -97,7 +101,7 @@ export function StatusColumn({
         )}
         </Box>
       </Box>
-      {onEdit && onDelete && (
+      {hasMenu && (
         <StatusMenu
           anchorEl={menuAnchor}
           onClose={() => setMenuAnchor(null)}
@@ -107,6 +111,7 @@ export function StatusColumn({
           onMoveRight={onMoveRight}
           onEdit={onEdit}
           onDelete={onDelete}
+          onHide={onHide}
         />
       )}
       <Box

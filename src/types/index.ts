@@ -183,7 +183,9 @@ export interface WorkspaceIssues {
   nextAfter: Uuid | null;
 }
 
-export type NotificationType = 'ASSIGNED' | 'UNASSIGNED' | 'COMPLETED' | 'COMMENTED' | 'REPLIED';
+/** The notices the clock sends: reminders before the due date, and the overdue notice. No person causes them. */
+export type DueNotificationType = 'DUE_IN_30' | 'DUE_IN_7' | 'DUE_IN_1' | 'DUE_IN_CUSTOM' | 'OVERDUE';
+export type NotificationType = 'ASSIGNED' | 'UNASSIGNED' | 'COMPLETED' | 'COMMENTED' | 'REPLIED' | DueNotificationType;
 export type InboxTab = 'ALL' | 'ASSIGNED' | 'COMMENTS';
 
 /** One line of the inbox. `readAt` is null until the person has seen it. */
@@ -195,18 +197,67 @@ export interface AppNotification {
   issue: { id: Uuid; sectionId: Uuid; sectionKey: string; sectionName: string; number: number; title: string };
   createdAt: IsoTimestamp;
   readAt: IsoTimestamp | null;
+  /** Only for the due-date types: the due date (YYYY-MM-DD) and the days left when it was sent (negative: overdue). */
+  dueDate: string | null;
+  daysLeft: number | null;
 }
 
-/** Whether one type of notification reaches the person's inbox in a workspace. */
+/** Whether one type of notification reaches the person's inbox (on by default) and email (off by default) in a workspace. */
 export interface NotificationSetting {
   type: NotificationType;
   inApp: boolean;
+  email: boolean;
+  /** Only for DUE_IN_CUSTOM: the days before the due date (1 to 365). */
+  days: number | null;
 }
+
+/** A change of one type: a channel that is left out stays as it is. */
+export type NotificationSettingChange = { type: NotificationType } & Partial<Pick<NotificationSetting, 'inApp' | 'email'>> & {
+  days?: number;
+};
 
 export interface InboxPage {
   notifications: AppNotification[];
   /** Pass as `before` to load the next (older) page; null at the end. */
   nextBefore: Uuid | null;
+}
+
+/** One line of the workspace audit log. `details` is JSON text with short values about what changed, or null. */
+export interface AuditEntry {
+  id: number;
+  actorId: Uuid | null;
+  /** Null when the account no longer exists. */
+  actorName: string | null;
+  /** For example `role.updated`, `invitation.created`. */
+  action: string;
+  targetType: string;
+  targetId: Uuid | null;
+  details: string | null;
+  createdAt: IsoTimestamp;
+}
+
+/** One line of the audit log of a section. The values are JSON text with short values, or null. */
+export interface SectionAuditEntry {
+  id: number;
+  actorId: Uuid | null;
+  /** Null when the account no longer exists. */
+  actorName: string | null;
+  /** For example `status.updated`, `issue.created`. */
+  action: string;
+  entityType: string;
+  entityId: Uuid | null;
+  /** The changed field, when the entry is about one value. */
+  field: string | null;
+  oldValue: string | null;
+  newValue: string | null;
+  createdAt: IsoTimestamp;
+}
+
+/** A page of an audit log, newest first. */
+export interface AuditPage<T> {
+  entries: T[];
+  /** Pass as `before` to load the next (older) page; null at the end. */
+  nextBefore: number | null;
 }
 
 // ---------------------------------------------------------------------
@@ -483,4 +534,23 @@ export interface IssueSearchResult {
   title: string;
   sectionName: string;
   done: boolean;
+}
+
+/** A workspace its owner deleted and can restore until `purgeAt`, when it is deleted for good. */
+export interface DeletedWorkspace {
+  id: string;
+  name: string;
+  slug: string;
+  deletedAt: IsoTimestamp;
+  purgeAt: IsoTimestamp;
+}
+
+/** A section the workspace owner deleted and can restore until `purgeAt`. */
+export interface DeletedSection {
+  id: string;
+  name: string;
+  key: string;
+  icon: string;
+  deletedAt: IsoTimestamp;
+  purgeAt: IsoTimestamp;
 }

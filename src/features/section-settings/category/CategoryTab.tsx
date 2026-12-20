@@ -164,7 +164,7 @@ export function CategoryTab({ workspaceId, section, categories, canEdit, patchDa
 
       {canEdit && editor.dirty && selected && (
         <SaveBar
-          message={`Changes apply to ${issuesLabel(selected.issueCount)} and are saved to the workspace audit log.`}
+          message={`Changes apply to ${issuesLabel(selected.issueCount)} and are saved to the section audit log.`}
           onDiscard={() => {
             setNameError(undefined);
             editor.discard();

@@ -16,6 +16,7 @@ export * from './settings';
 export * from './workspace';
 export * from './roleMembers';
 export * from './presets';
+export { getSectionAuditLog, getWorkspaceAuditLog } from './audit';
 export { getInbox, getNewNotificationCount, getNotificationSettings, markNotificationsRead, saveNotificationSettings } from './inbox';
 export * from './issues';
 export { fetchFile, fileObjectUrl, isApiPath } from './files';

@@ -4,7 +4,7 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 
 interface SaveBarProps {
-  /** What saving does, e.g. "Changes apply to 14 issues and are saved to the workspace audit log." */
+  /** What saving does, e.g. "Changes apply to 14 issues and are saved to the section audit log." */
   message: string;
   onDiscard: () => void;
   onSave: () => void;

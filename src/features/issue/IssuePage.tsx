@@ -4,10 +4,11 @@ import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { deleteIssue, getErrorMessage } from '../../api';
 import { paths } from '../../app/paths';
 import { useWorkspace } from '../../app/workspaceContext';
-import { ErrorToast, LoadError } from '../../components/common';
+import { ConfirmDialog, ErrorToast, LoadError } from '../../components/common';
 import { PageLayout } from '../../layout/PageLayout';
 import { thinScrollbar } from '../../theme';
 import type { IssueDetailData } from '../../types';
@@ -19,6 +20,7 @@ import { CommentsSection } from './parts/CommentsSection';
 import { CompleteButton } from './parts/CompleteButton';
 import { DescriptionCard } from './parts/DescriptionCard';
 import { FieldsColumn } from './parts/FieldsColumn';
+import { DELETE_ISSUE_WARNING } from './deleteIssueWarning';
 import { TitleInput } from './parts/TitleInput';
 import { ViewersStack } from './parts/ViewersStack';
 import { useIssueDetail } from './useIssueDetail';
@@ -46,6 +48,9 @@ function IssuePageContent({ issueKey }: { issueKey: string }) {
   const { workspace, currentUser } = useWorkspace();
   const { data, loadError, retry, notice, setNotice, actions, viewers } = useIssueDetail(workspace.id, issueKey);
   const [copied, setCopied] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const navigate = useNavigate();
 
   if (data === null) {
     return (
@@ -73,6 +78,19 @@ function IssuePageContent({ issueKey }: { issueKey: string }) {
   const canEdit = hasPermission(data.permissions, PERMISSION.issueEdit);
   const canMove = hasPermission(data.permissions, PERMISSION.issueMove);
 
+  const isOwner = workspace.ownerId === currentUser.id;
+
+  const confirmDelete = () => {
+    setDeleting(true);
+    deleteIssue(workspace.id, issue.sectionId, issue.id)
+      .then(() => navigate(paths.section(section.key), { replace: true }))
+      .catch((error: unknown) => {
+        setNotice(getErrorMessage(error));
+        setDeleting(false);
+        setConfirmingDelete(false);
+      });
+  };
+
   const copyLink = () => {
     navigator.clipboard
       .writeText(`${window.location.origin}${paths.issue(id)}`)
@@ -94,6 +112,11 @@ function IssuePageContent({ issueKey }: { issueKey: string }) {
             <Button onClick={copyLink} sx={{ minWidth: 0, p: 0, fontWeight: 400 }}>
               Copy link
             </Button>
+            {isOwner && (
+              <Button color="error" onClick={() => setConfirmingDelete(true)} sx={{ minWidth: 0, p: 0, fontWeight: 400 }}>
+                Delete issue
+              </Button>
+            )}
           </Box>
           <Typography variant="body2" color="text.secondary" sx={{ mt: '2px' }}>
             Opened by {data.createdBy?.displayName ?? 'a deleted user'} on {formatLongDate(issue.createdAt)} · Updated{' '}
@@ -145,6 +168,16 @@ function IssuePageContent({ issueKey }: { issueKey: string }) {
           </Box>
         </Box>
       </Box>
+      <ConfirmDialog
+        open={confirmingDelete}
+        title="Delete issue"
+        message={`Delete ${id} for good? ${DELETE_ISSUE_WARNING}`}
+        confirmLabel="Delete"
+        destructive
+        busy={deleting}
+        onConfirm={confirmDelete}
+        onClose={() => setConfirmingDelete(false)}
+      />
       <ErrorToast message={notice} onClose={() => setNotice(null)} />
       <ErrorToast message={copied} severity="success" onClose={() => setCopied(null)} />
     </PageLayout>

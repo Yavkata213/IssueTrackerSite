@@ -129,3 +129,14 @@ export async function serverRequestOrNull<T>(config: AxiosRequestConfig): Promis
     throw failure;
   }
 }
+
+/**
+ * DELETE /me   { password }   (204)
+ * Deletes the account for good. A refusal (wrong password, a workspace still owned) arrives as an `ApiError`;
+ * on success the access token is dropped, as after signing out.
+ */
+export async function serverDeleteAccount(password: string): Promise<void> {
+  await serverRequest({ method: 'delete', url: '/me', data: { password } });
+  accessToken = null;
+  setSessionActive(false);
+}

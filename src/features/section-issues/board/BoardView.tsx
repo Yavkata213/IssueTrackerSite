@@ -73,6 +73,10 @@ interface BoardViewProps {
   onAddStatus: () => void;
   onEditStatus: (status: Status) => void;
   onDeleteStatus: (status: Status) => void;
+  /** Hides a column for this person only; the last visible column is not offered. */
+  onHideStatus: (status: Status) => void;
+  /** Only for the workspace owner: the card menu offers "Delete issue". */
+  onDeleteIssue?: (issue: IssueListItem) => void;
 }
 
 function buildItems(statuses: Status[], issues: IssueListItem[]): ItemsByStatus {
@@ -115,6 +119,8 @@ export function BoardView({
   onAddStatus,
   onEditStatus,
   onDeleteStatus,
+  onHideStatus,
+  onDeleteIssue,
 }: BoardViewProps) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -243,6 +249,7 @@ export function BoardView({
         return category?.showOnCards ? [category] : [];
       })}
       assignees={issue.assigneeIds.flatMap((id) => usersById.get(id) ?? [])}
+      onDelete={onDeleteIssue && (() => onDeleteIssue(issue))}
     />
   );
 
@@ -296,6 +303,7 @@ export function BoardView({
                 onCreateIssue={canCreateIssues ? (title) => onCreateIssue(status.id, title) : undefined}
                 onEdit={canManageStatuses ? () => onEditStatus(status) : undefined}
                 onDelete={canManageStatuses ? () => onDeleteStatus(status) : undefined}
+                onHide={statuses.length > 1 ? () => onHideStatus(status) : undefined}
               >
                 <SortableContext items={ids} strategy={verticalListSortingStrategy}>
                   {ids.map((id) => {
